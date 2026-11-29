@@ -12,7 +12,7 @@ FROM ubuntu:22.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc-12 g++-12 make ccache git ca-certificates pkg-config python3 \
-    libjack-jackd2-dev libfreetype-dev libfontconfig-dev \
+    libjack-jackd2-dev libfreetype-dev libfontconfig-dev libasound2-dev fonts-liberation \
     && ln -sf gcc-12 /usr/bin/gcc && ln -sf g++-12 /usr/bin/g++ \
     && ln -sf gcc-12 /usr/bin/cc && ln -sf g++-12 /usr/bin/c++ \
     && rm -rf /var/lib/apt/lists/*

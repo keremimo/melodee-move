@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Kerem Kilic (Ellic Studio)
+// sample-base's MIDI driver on Ableton Move (drivers/link.h). Two ports:
+//   move:surface  the Move's controls and lights. The controls come as the Move's own (read_move(), base
+//                 surface/move_surface.h), which melodee-sample's Move layer drives the pages with; nothing comes
+//                 in on the port as MIDI. What the app writes to it are the MPC's lights (base surface/leds.h),
+//                 put on the Move's for now: the MPC's 16 pads on the left four columns, its transport and mode
+//                 buttons on the Move's (the plan's phase 4 gives the Move lights of its own).
+//   move:usb      external USB MIDI, cable 2 of the SPI page: a device on USB-A and a computer on USB-C together.
+#include "drivers/hardware_midi.h"
+#include "drivers/link.h"
+#include "move/lights.h"
+#include "surface/controls.h"
+#include "surface/leds.h"
+#include <poll.h>
+#include <sys/eventfd.h>
+#include <unistd.h>
+#include <algorithm>
+#include <cstdio>
+
+namespace {
+
+MidiPortInfo port(const char* address, const char* name, bool surface) {
+    MidiPortInfo p;
+    p.address = address; p.card = "move"; p.name = name; p.driver = "ablspi";
+    p.input = p.output = true; p.surface = surface;
+    return p;
+}
+
+void drain(int fd) {
+    uint64_t value = 0;
+    while (fd >= 0 && ::read(fd, &value, sizeof value) == sizeof value) {}
+}
+
+// The Move's pad (0-31) an MPC pad (0-15) shows on: the left four columns, pad 1 bottom left.
+uint8_t move_pad_note(unsigned mpc_pad) {
+    const unsigned row = mpc_pad / 4, column = mpc_pad % 4;
+    return move_surface::pad_note(row * move_surface::pad_columns + column);
+}
+
+// The Move's button for an MPC button light, and whether that button's light is RGB; false when the Move has none.
+bool move_button_of(SurfaceButton b, move_surface::Button& out) {
+    using M = move_surface::Button;
+    switch (b) {
+    case SurfaceButton::Play: out = M::Play; return true;
+    case SurfaceButton::SeqRecord: out = M::Rec; return true;
+    case SurfaceButton::SampleRecord: out = M::Sample; return true;
+    case SurfaceButton::Mute: out = M::Mute; return true;
+    case SurfaceButton::Loop: out = M::Loop; return true;
+    case SurfaceButton::Erase: out = M::Delete; return true;
+    default: return false;
+    }
+}
+
+} // namespace
+
+struct HardwareMidi::Port {
+    MidiPortInfo info;
+    MidiStreamParser parser; // external SysEx, from its pieces
+};
+
+std::vector<MidiPortInfo> HardwareMidi::enumerate() {
+    return {port("move:surface", "Ableton Move", true), port("move:usb", "Move USB MIDI", false)};
+}
+
+HardwareMidi::HardwareMidi() {
+    for (const auto& info : enumerate()) {
+        auto p = std::make_unique<Port>();
+        p->info = info;
+        ports.push_back(std::move(p));
+    }
+    wake_fd = ::eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+    list_open();
+}
+
+HardwareMidi::~HardwareMidi() {
+    if (wake_fd >= 0) ::close(wake_fd);
+}
+
+void HardwareMidi::list_open() {
+    open.clear();
+    for (const auto& p : ports) open.push_back(p->info);
+    ++changes;
+}
+
+bool HardwareMidi::rescan() { return false; } // the Move's ports never come and go
+
+void HardwareMidi::read(const Receive& receive) {
+    auto& link = move_link::Link::get();
+    auto& usb = *ports[1];
+    move_link::ExternalMidi m;
+    while (link.external_in.pop(m))
+        for (unsigned n = 0; n < m.size; ++n)
+            usb.parser.feed(m.bytes[n], [&](MidiPacket packet) {
+                packet.timestamp_ns = m.timestamp_ns;
+                receive(usb.info, packet);
+            });
+}
+
+void HardwareMidi::read_gamepad(const GamepadReceive&) {}
+bool HardwareMidi::has_gamepad() const { return false; }
+
+void HardwareMidi::read_move(const MoveReceive& receive) {
+    auto& link = move_link::Link::get();
+    MoveInput in;
+    while (link.controls.pop(in)) receive(in);
+}
+bool HardwareMidi::has_move() const { return true; }
+
+void HardwareMidi::wait(long long timeout_ns) {
+    pollfd fds[2] {{move_link::Link::get().wake_fd(), POLLIN, 0}, {wake_fd, POLLIN, 0}};
+    const int ms = int(std::max(0ll, timeout_ns) / 1'000'000);
+    ::poll(fds, 2, ms);
+    drain(fds[0].fd);
+    drain(fds[1].fd);
+}
+
+bool HardwareMidi::send(const std::string& address, const MidiPacket& packet) {
+    if (address != ports[1]->info.address || !packet.size) return false;
+    auto& link = move_link::Link::get();
+    for (unsigned at = 0; at < packet.size; at += 3) { // in USB-MIDI's pieces of three bytes at most
+        move_link::ExternalMidi m;
+        m.size = uint8_t(std::min(3u, packet.size - at));
+        for (unsigned n = 0; n < m.size; ++n) m.bytes[n] = packet.bytes[at + n];
+        if (!link.external_out.push(m)) { ++send_drops; return false; }
+    }
+    return true;
+}
+
+bool HardwareMidi::send_surface(const MidiPacket& packet) {
+    auto& link = move_link::Link::get();
+    const auto& b = packet.bytes;
+    auto light = [&](uint8_t status, uint8_t number, uint8_t value) {
+        if (!link.leds.push({uint8_t(status | move_surface::channel), number, value})) ++send_drops;
+    };
+    // A pad's colour: F0 47 7F 5C 65 00 04 I R G B F7 (base surface/leds.h).
+    if (packet.size == 12 && b[0] == 0xf0 && b[4] == 0x65) {
+        if (b[7] >= surface_pad_lights) return true; // the fader's light: none on the Move
+        const move::Rgb rgb {uint8_t(std::min(255, b[8] * 2)), uint8_t(std::min(255, b[9] * 2)), uint8_t(std::min(255, b[10] * 2))};
+        light(0x90, move_pad_note(b[7]), move::nearest_colour(rgb));
+        return true;
+    }
+    // A button's light: CC numbered as the button's note, 0 off, 1 dim, 2 bright, 3-4 red.
+    if (packet.size == 3 && (b[0] & 0xf0) == 0xb0) {
+        for (unsigned n = 0; n < surface_buttons.size(); ++n) {
+            if (surface_buttons[n].number != b[1]) continue;
+            move_surface::Button to;
+            if (!move_button_of(SurfaceButton(n), to)) return true;
+            const auto& info = move_surface::buttons[size_t(to)];
+            const uint8_t v = b[2];
+            uint8_t value = 0;
+            if (info.led == move_surface::Led::Rgb) {
+                const bool red = v >= 3 || to == move_surface::Button::Rec || to == move_surface::Button::Sample;
+                value = v == 0 ? move::colour::off : red ? move::colour::red : move::colour::green;
+            } else {
+                value = v == 0 ? 0 : v == 1 || v == 3 ? move::white_dim : move::white_bright;
+            }
+            light(0xb0, info.cc, value);
+            return true;
+        }
+    }
+    return true; // the bank lights and level meters: none on the Move
+}
+
+void HardwareMidi::flush() {}
+
+bool HardwareMidi::has_surface() const { return true; }
+
+std::string HardwareMidi::json() const {
+    std::string out = "{\"ports\":[";
+    for (size_t n = 0; n < open.size(); ++n) {
+        if (n) out += ',';
+        out += "{\"address\":\"" + open[n].address + "\",\"name\":\"" + open[n].name + "\",\"surface\":" +
+               (open[n].surface ? "true" : "false") + '}';
+    }
+    return out + "],\"send_drops\":" + std::to_string(send_drops) + '}';
+}
+
+MidiPorts HardwareMidi::open_ports() const {
+    MidiPorts out;
+    out.ports = open;
+    out.send_drops = send_drops; out.input_errors = input_errors;
+    return out;
+}
+
+std::vector<std::string> HardwareMidi::outputs() const { return {ports[1]->info.address}; }
