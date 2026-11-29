@@ -256,6 +256,8 @@ void test_projects() {
     melodee.service();
     press(melodee, Button::MainPush);
     CHECK(has(status(), "page=project-options"));
+    // The open project, saved: its own rows, SAVE first, never another project's OPEN ... DELETE.
+    CHECK(has(status(), " option_first=SAVE"));
     turn_wheel(melodee, 2); // SAVE, SAVE AS NEW, RENAME
     press(melodee, Button::MainPush);
     CHECK(has(status(), "typing=1"));

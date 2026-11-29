@@ -337,10 +337,13 @@ public:
         case Entry::Kind::Folder: rows = {"OPEN", "RENAME", "DELETE"}; break;
         case Entry::Kind::Mpc: rows = {"OPEN AS A COPY", "LOAD KIT"}; break;
         case Entry::Kind::Project:
-            if (open) rows = {"SAVE", "SAVE AS NEW", "RENAME", "COLOUR", "DUPLICATE", "MOVE TO FOLDER", "NEW FOLDER", "OPEN AT START"};
-            // REVERT while it has changes since it was saved (melodee-sample's issue 18): its file opened again.
-            if (open && studio.dirty) rows.insert(rows.begin() + 1, "REVERT");
-            else rows = {"OPEN", "LOAD KIT", "RENAME", "COLOUR", "DUPLICATE", "MOVE TO FOLDER", "OPEN AT START", "DELETE"};
+            if (open) {
+                rows = {"SAVE", "SAVE AS NEW", "RENAME", "COLOUR", "DUPLICATE", "MOVE TO FOLDER", "NEW FOLDER", "OPEN AT START"};
+                // REVERT while it has changes since it was saved (melodee-sample's issue 18): its file opened again.
+                if (studio.dirty) rows.insert(rows.begin() + 1, "REVERT");
+            } else {
+                rows = {"OPEN", "LOAD KIT", "RENAME", "COLOUR", "DUPLICATE", "MOVE TO FOLDER", "OPEN AT START", "DELETE"};
+            }
             break;
         }
     }
@@ -382,6 +385,13 @@ public:
             list.push_back(drawn);
         }
         sys::setup_list(g, folders ? "MOVE" : "OPT", target.kind == Entry::Kind::Folder ? "FLDR" : "PRJ", list, cursor);
+    }
+
+    // The row under the cursor and the first row, for the tests.
+    std::string status() const override {
+        if (studio.top() != this || shown().empty()) return {};
+        auto name = [](std::string s) { std::replace(s.begin(), s.end(), ' ', '_'); return s; };
+        return " option=" + name(shown()[size_t(cursor)]) + " option_first=" + name(shown().front());
     }
 
 private:
