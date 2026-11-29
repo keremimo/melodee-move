@@ -24,6 +24,7 @@
 #include "melodee/shell/sample_decode.h"
 #include "melodee/shell/sample_memory.h"
 #include "melodee/shell/stream_holds.h"
+#include "app/track_swap.h"
 #include <juce_core/juce_core.h>
 #include <algorithm>
 #include <cctype>
@@ -1266,11 +1267,12 @@ bool Studio::move_track(unsigned from, unsigned to) {
     from %= melodee::track_count;
     to %= melodee::track_count;
     if (from == to || !song->tracks[from].used()) return false;
-    std::swap(song->tracks[from], song->tracks[to]);   // whole: mix strip and colour too
-    std::swap(bank->at[from], bank->at[to]);
+    // Whole, mix strip and colour too, and what names either track by its number follows it (track_swap.h).
+    const auto moved = move_swap::swap_tracks(*song, *bank, from, to);
     std::swap(modules[from], modules[to]);             // each module keeps its entry: the track names it
     apply_track(from);
     apply_track(to);
+    if (moved.beyond_tracks()) rebuild_wanted = true;  // the song, the Looper, the mix: the engine rebuilt, parked
     if (selected == from || selected == to) select(selected == from ? to : from);
     changed();
     return true;

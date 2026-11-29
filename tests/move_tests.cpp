@@ -869,6 +869,32 @@ void test_module_macros() {
 }
 
 
+void test_move_track_follows() {
+    // Moving a track takes what names it by its number along (melodee-sample's swap_tracks): a song clip on
+    // it and a Looper loop recording it follow it to its new place; what named the other track follows that.
+    std::string folder = "build/test-samples", home = "build/test-home-move-track";
+    std::filesystem::create_directories(folder);
+    std::filesystem::remove_all(home);
+    app::MelodeeApp melodee(folder, home);
+    Session session;
+    melodee.attach(session);
+    CHECK(melodee.restore_now().empty());
+    std::lock_guard<std::mutex> guard(melodee.studio().lock);
+    auto& project = melodee.studio().project();
+    CHECK(project.tracks[0].used() && !project.tracks[5].used());
+    auto& song = project.song;
+    song.count = 2;
+    song.clips[0] = melodee::Clip {0, 0, 0, 1, false};
+    song.clips[1] = melodee::Clip {1, 0, 1, 1, false};
+    project.looper.loops[0].source = melodee::looper::source_track(0);
+    CHECK(melodee.studio().move_track(0, 5));
+    CHECK(project.tracks[5].used() && !project.tracks[0].used());
+    CHECK(song.clips[0].track == 5 && song.clips[1].track == 1); // the moved track's clip moved; another's stayed
+    CHECK(project.looper.loops[0].source == melodee::looper::source_track(5));
+    CHECK(melodee.studio().move_track(5, 0)); // the same move back undoes it
+    CHECK(song.clips[0].track == 0 && project.looper.loops[0].source == melodee::looper::source_track(0));
+}
+
 void test_module_pages_shown() {
     // A drawn page a deeper level lists sits with that level, before its
     // knobs (page_first), carrying them; visible_if hides levels, drawn
@@ -4153,6 +4179,7 @@ int main() {
     test_saving();
     test_main_volume();
     test_module_macros();
+    test_move_track_follows();
     test_schwung_modules();
     test_module_pages_shown();
     test_schwung_display();
