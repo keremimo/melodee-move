@@ -45,6 +45,11 @@ and `jackd -d move` on poundhard-armbian (`jack`), and the apps on it
   (`git -C core pull origin main && git add core`); never edit `core/`
   from here. A melodee-sample checkout beside this one (`MELODEE_SAMPLE`)
   only draws the web page's wordmark.
+- One Melodee (Kerem, 2026-11-29, [docs/ONE_MELODEE.md](docs/ONE_MELODEE.md)):
+  the Move is moving to melodee-sample's own shell and pages, as the Brick
+  runs them. `src/app` takes fixes only; a new feature goes to
+  melodee-sample (and ellic-core), and the Move's part of it to the Move
+  layer and drawings there.
 - Four-space indentation, `SPDX-License-Identifier: AGPL-3.0-only` headers,
   Conventional Commits.
 
