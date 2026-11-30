@@ -183,6 +183,8 @@ SPECIAL := $(MS)/src/melodee/shell/update.cpp $(CORE)/src/melodee/shell/sample_d
     $(MS)/src/melodee/web/web_bundle.cpp
 $(foreach f,$(filter-out $(SPECIAL),$(BASE_CPP) $(CORE_SOURCES) $(BASE_DRIVERS) $(APP_CPP)),$(eval $(call cpp_rule,$(f),,$(WARN))))
 $(eval $(call cpp_rule,$(MS)/src/melodee/shell/update.cpp,-DMELODEE_VERSION='"$(MELODEE_VERSION)"',$(WARN)))
+# The version it names is module/module.json's (tools/check.sh passes it): made again when that changes.
+$(call obj_of,$(MS)/src/melodee/shell/update.cpp): module/module.json
 $(eval $(call cpp_rule,$(CORE)/src/melodee/shell/sample_decode.cpp,$(FORMAT_FLAGS),$(WARN)))
 $(eval $(call cpp_rule,$(CORE)/src/melodee/shell/mpc3_export.cpp,$(CORE_ASFLAGS),$(WARN)))
 $(call obj_of,$(CORE)/src/melodee/shell/mpc3_export.cpp): $(CORE_TEMPLATE)

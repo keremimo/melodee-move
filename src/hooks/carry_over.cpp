@@ -432,7 +432,8 @@ Report carry_over(const std::string& old_home, const std::string& card, const st
         else report.notes.push_back("no room to copy the old Samples: the projects play them from " + (old / "Samples").string());
     }
     // A path under the old home, as the card has it.
-    const std::string prefix = old.lexically_normal().string() + "/";
+    std::string prefix = old.lexically_normal().string(); // "/data/UserData/Melodee/", given so, ends in its slash
+    if (prefix.empty() || prefix.back() != '/') prefix += '/';
     auto rebase = [&](const std::string& path) {
         if (path.rfind(prefix, 0) != 0) return path;
         const std::string rest = path.substr(prefix.size());

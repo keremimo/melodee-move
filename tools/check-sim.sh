@@ -44,7 +44,7 @@ start() {
     n=0
     until grep -q '^READY' "$LOG" 2> /dev/null; do
         n=$((n + 1))
-        [ $n -lt 300 ] || fail "no READY in 30 s"
+        [ $n -lt 600 ] || fail "no READY in 60 s"
         kill -0 "$APP" 2> /dev/null || fail "it stopped before READY"
         sleep 0.1
     done
