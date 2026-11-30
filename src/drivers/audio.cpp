@@ -12,6 +12,7 @@
 // melodee/move/direct_pads.cpp).
 #include "drivers/audio.h"
 #include "drivers/link.h"
+#include "hooks/voice.h"
 #include "move/memory.h"
 #include "move/power.h"
 #include "move/realtime.h"
@@ -184,6 +185,7 @@ void AudioDevice::run(std::atomic<bool>& running, std::atomic<bool>& failed, Aud
             for (auto& sample : output) sample = int32_t(int64_t(sample) * faded / fade_in_blocks);
             ++faded;
         }
+        move_speech().mix(output); // Schwung's screen reader, while it speaks (hooks/voice.cpp)
         move::spi::write_audio_out(page, output, dither);
 
         int32_t in_peak = 0, out_peak = 0;

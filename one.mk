@@ -50,14 +50,16 @@ APP_CPP := $(wildcard $(MS)/src/*.cpp $(MS)/src/*/*.cpp $(MS)/src/*/*/*.cpp)
 # Move's own: src/drivers/power_button.cpp).
 BASE_DRIVERS := $(addprefix $(MS)/base/src/drivers/,platform.cpp codec_power.cpp)
 # The Move's own: the SPI link and its pieces from melodee-move's runtime (src/move/), behind them.
-MOVE_CPP := $(addprefix src/move/,spi_device.cpp spi_protocol.cpp lights.cpp display.cpp memory.cpp realtime.cpp)
-DRIVER_CPP := $(wildcard src/drivers/*.cpp) $(MOVE_CPP) $(BASE_DRIVERS)
+MOVE_CPP := $(addprefix src/move/,spi_device.cpp spi_protocol.cpp lights.cpp display.cpp memory.cpp realtime.cpp power.cpp speech.cpp)
+# The Move's hooks into melodee-sample's seams (src/hooks/: the device's voice).
+HOOK_CPP := $(wildcard src/hooks/*.cpp)
+DRIVER_CPP := $(wildcard src/drivers/*.cpp) $(HOOK_CPP) $(MOVE_CPP) $(BASE_DRIVERS)
 
 obj_of = $(OBJ)/$(subst /,_,$(subst ../,,$(basename $(1)))).o
 OBJECTS := $(foreach f,$(JUCE_CPP) $(JUCE_C) $(BASE_CPP) $(APP_CPP) $(CORE_SOURCES) $(DRIVER_CPP),$(call obj_of,$(f)))
 
 .PHONY: all
-all: $(OUT)/melodee $(OUT)/realtime-helper
+all: $(OUT)/melodee $(OUT)/realtime-helper $(OUT)/fake-tts
 
 # The tool's privileged helper (src/boot/heal.c), as the shipped tool's (Makefile): staged for Schwung's heal, which
 # installs it as bin/heal; it gives the audio thread of bin/melodee-move beside it Move's own priority.

@@ -97,6 +97,8 @@ wait "$app" 2> /dev/null || true
 # Move layer on the MIDI thread. The track is empty, so nothing goes to the engine (the sound itself, a kit pad heard
 # in the block after it was read and its MIDI thread's NoteOn dropped, is melodee-sample's --melodee-move-jobs check).
 script="2000:0xbf,42,127;2010:0xbf,42,0;2200:0x9f,68,100;2300:0x8f,68,0;3000:p0x08,80;4500:p0x00,80;6500:p0x08,79"
+# With a stand-in for Schwung's screen reader (tests/fake_tts): what melodee-sample's ScreenReader says goes to said.txt.
+MELODEE_TTS_SIDECAR=build/one/fake-tts MELODEE_TTS_SEGMENT=/melodee-one-check FAKE_TTS_LOG="$RUN/said.txt" \
     build/one/melodee --audio-output "simulated:$script" --runtime-dir "$CTL" --seconds 40 > "$RUN/power-log" 2>&1 &
 app=$!
 fail() { echo "check-one: $*" >&2; tail -n 40 "$RUN/power-log" >&2; kill "$app" 2> /dev/null || true; exit 1; }
@@ -112,6 +114,9 @@ wait_for "the cycle's controls on the audio thread" 'melodee_move_now=[4-9]' 15
 ctl status | grep -q 'melodee_track=2 ' || fail "Row 2 did not select track 2: $(ctl status | grep -o 'melodee_track=[0-9]*')"
 ctl status | grep -q 'melodee_move_direct=0/0' || fail "an empty track's pad went to the engine: $(ctl status | grep -o 'melodee_move_direct=[^ ]*')"
 wait_for "the XMOS's question" 'melodee_exit=1' 20
+sleep 0.8 # the screen reader's moment of stillness
+grep -q 'Shut down' "$RUN/said.txt" 2> /dev/null || fail "the screen reader did not say the question: $(cat "$RUN/said.txt" 2> /dev/null)"
+grep -q 'Melodee\.' "$RUN/said.txt" || fail "the screen reader did not greet: $(cat "$RUN/said.txt")"
 ctl move back > /dev/null
 wait_for "Back on the question" 'melodee_exit=0' 3
 sleep 1.2
@@ -126,4 +131,4 @@ while kill -0 "$app" 2> /dev/null; do
 done
 grep -q 'not turned off: no /usr/bin/dbus-send' "$RUN/power-log" || fail "no shutdown asked for after yes"
 grep -i 'error\|exception' "$RUN/log" | grep -v 'no error' | head -n 5 || true
-echo "check-one: ok ($(echo "$status" | grep -o 'move_events=[0-9]*') $(echo "$status" | grep -o 'canvas=[^ ]*') sounding_blocks $before -> $after; $moves)"
+echo "check-one: ok (lights; pads on the audio thread; speech; power: sheet, no, yes; $(echo "$status" | grep -o 'move_events=[0-9]*') $(echo "$status" | grep -o 'canvas=[^ ]*') sounding_blocks $before -> $after; $moves)"
