@@ -1,8 +1,8 @@
 {
     "id": "melodee-move",
     "name": "Melodee",
-    "version": "0.6.0",
-    "description": "Melodee's sampler and Chop on the Move's 32 pads, with the Move to itself",
+    "version": "0.7.0",
+    "description": "Melodee, the MPC Sample's groovebox, on the Move's pads, knobs and screen, with the Move to itself",
     "author": "Kerem Kilic (Ellic Studio)",
     "component_type": "tool",
     "standalone": true,
