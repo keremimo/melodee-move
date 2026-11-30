@@ -133,18 +133,28 @@ $(foreach f,$(JUCE_C),$(eval $(call c_rule,$(f),$(FORMAT_FLAGS))))
 $(foreach f,$(QUICKJS_C),$(eval $(call quickjs_rule,$(f))))
 # Schwung's pages' seam (src/app/schwung_pages/host.js), carried in the binary (.incbin from the repository's root).
 $(call obj_of,src/app/schwung_pages.cpp): src/app/schwung_pages/host.js
-SPECIAL := $(MS)/src/melodee/shell/update.cpp $(CORE)/src/melodee/shell/sample_decode.cpp $(CORE)/src/melodee/shell/mpc3_export.cpp
+SPECIAL := $(MS)/src/melodee/shell/update.cpp $(CORE)/src/melodee/shell/sample_decode.cpp $(CORE)/src/melodee/shell/mpc3_export.cpp \
+    $(MS)/src/melodee/web/web_bundle.cpp
 $(foreach f,$(filter-out $(SPECIAL),$(BASE_CPP) $(CORE_SOURCES) $(DRIVER_CPP) $(APP_CPP)),$(eval $(call cpp_rule,$(f),)))
 $(eval $(call cpp_rule,$(MS)/src/melodee/shell/update.cpp,-DMELODEE_VERSION='"$(MELODEE_VERSION)"'))
 $(eval $(call cpp_rule,$(CORE)/src/melodee/shell/sample_decode.cpp,$(FORMAT_FLAGS)))
 $(eval $(call cpp_rule,$(CORE)/src/melodee/shell/mpc3_export.cpp,$(CORE_ASFLAGS)))
 $(call obj_of,$(CORE)/src/melodee/shell/mpc3_export.cpp): $(CORE_TEMPLATE)
 
-# The web bundle the app serves (its pages, the guide), made by melodee-sample's own script.
-build/gen/web_bundle.bin: $(wildcard $(MS)/src/melodee/web/static/*) $(MS)/tools/web_bundle.py
+# The web bundle the app serves (its pages, the guide), made by melodee-sample's own script, kept in build/one/gen:
+# build/gen holds melodee-move's own app's bundle (Makefile), which this one must not take the place of. melodee-sample's
+# web_bundle.cpp reads build/gen (.incbin from the build's root), so a copy of it that reads build/one/gen is compiled.
+ONE_BUNDLE := $(OUT)/gen/web_bundle.bin
+$(ONE_BUNDLE): $(wildcard $(MS)/src/melodee/web/static/*) $(MS)/tools/web_bundle.py
 	@mkdir -p $(@D)
 	cd $(MS) && python3 tools/web_bundle.py $(abspath $@)
-$(call obj_of,$(MS)/src/melodee/web/web_bundle.cpp): build/gen/web_bundle.bin
+$(OUT)/gen/web_bundle.cpp: $(MS)/src/melodee/web/web_bundle.cpp
+	@mkdir -p $(@D)
+	sed 's#"build/gen/web_bundle.bin"#"$(ONE_BUNDLE)"#' $< > $@
+	grep -q '"$(ONE_BUNDLE)"' $@
+$(call obj_of,$(MS)/src/melodee/web/web_bundle.cpp): $(OUT)/gen/web_bundle.cpp $(ONE_BUNDLE)
+	@mkdir -p $(@D)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(WARN) -c $< -o $@
 
 # The Move's headers that stand in for sample-base's: every object that may include a driver header is rebuilt
 # when one changes, so none keeps the other's layout.
