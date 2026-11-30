@@ -88,6 +88,14 @@ kill "$app" 2> /dev/null || true
 wait "$app" 2> /dev/null || true
 [ -d "$MELODEE_CARD/Melodee" ] || fail "nothing of Melodee's in its storage: $(ls -A "$MELODEE_CARD")"
 
+# Schwung's modules as a plug-in kind (src/hooks/schwung_modules.cpp, melodee-sample's plugin/plugin_kinds.h): the
+# stand-in synth and effect opened as the rack opens a plug-in, a note played, a tone through the effect.
+for module in sound_generators/fake audio_fx/fake-fx; do
+    said=$(MELODEE_SCHWUNG_MODULES=build/one/modules build/one/melodee --melodee-plugin-open "build/one/modules/$module" 2>&1) ||
+        fail "the Schwung module $module did not play: $said"
+    echo "$said" | grep -q 'kind=MOVE' || fail "$module is not of the Move's kind: $said"
+done
+
 # The power key (src/drivers/power_button.cpp): the simulated XMOS asks "shut down?" (cable 14, transfer 2500,
 # ~7 s in), the Exit sheet opens asking so; Back stays, and the XMOS is told no; it drops the question (transfer
 # 4000) and asks again (6000), and the push says yes: the project saved, the XMOS told yes, the Move asked to shut
@@ -131,4 +139,4 @@ while kill -0 "$app" 2> /dev/null; do
 done
 grep -q 'not turned off: no /usr/bin/dbus-send' "$RUN/power-log" || fail "no shutdown asked for after yes"
 grep -i 'error\|exception' "$RUN/log" | grep -v 'no error' | head -n 5 || true
-echo "check-one: ok (lights; pads on the audio thread; speech; power: sheet, no, yes; $(echo "$status" | grep -o 'move_events=[0-9]*') $(echo "$status" | grep -o 'canvas=[^ ]*') sounding_blocks $before -> $after; $moves)"
+echo "check-one: ok (lights; pads on the audio thread; Schwung modules; speech; power: sheet, no, yes; $(echo "$status" | grep -o 'move_events=[0-9]*') $(echo "$status" | grep -o 'canvas=[^ ]*') sounding_blocks $before -> $after; $moves)"
