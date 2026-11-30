@@ -563,10 +563,11 @@ tempo) touches, and where each stands now.
 The one app (`./build.sh`, version 0.7.0) on Kerem's Move, 2026-11-30:
 Ableton's firmware, Schwung 1.9, over SSH as root (`tools/run-stock.sh`,
 the card a scratch folder, `/data/UserData/melodee-pass`; the Move's own
-app stopped for the run and started again after). "Melodee (new)" is in
-Schwung's Tools menu beside the installed Melodee 0.4.0
-(`tools/install-schwung-tool.sh --beside`), its card
-`/data/UserData/melodee-card`, not started yet: its first start carries the
+app stopped for the run and started again after). Then, on Kerem's word,
+it replaced the installed Melodee 0.4.0 (Tools > Melodee, its boot target
+kept, power-on still Schwung's; 0.4.0's folder copied to
+`/data/UserData/melodee-move-tool-0.4.0` to go back to). Its card,
+`/data/UserData/melodee-card`, is made on its first start, which carries the
 real data over.
 
 ## Checked by script (`ctl move ...`, the status line, screen grabs)
@@ -584,7 +585,7 @@ real data over.
 
 ## For hands and ears (Kerem)
 
-1. Tools > **Melodee (new)**: the first start carries `/data/UserData/Melodee`
+1. Tools > **Melodee**: the first start carries `/data/UserData/Melodee`
    over to `/data/UserData/melodee-card`; read `Melodee/Carried over.txt`
    there (the web page shows it).
 2. Pads on a kit track: the sound at once (the direct path counts in
@@ -616,7 +617,7 @@ real data over.
 13. Sampling (a pad held records), Audio Recall (Shift + Sampling), the line
     and mic inputs, the Looper with the input.
 14. The web page from a computer: browsing, uploads, plug-ins.
-15. Power-on into Melodee, once the installed tool is replaced (ask first).
+15. Power-on into Melodee (pick it in Schwung's boot choice).
 
 ## What the switch leaves out
 
