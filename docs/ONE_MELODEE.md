@@ -25,6 +25,14 @@ Kerem, 2026-11-29, each as recommended:
    its gamepad input) lands on melodee-sample's and sample-base's main
    first; the Move layer is built beside it, on the same seams.
 
+Kerem, 2026-11-30, once the map was laid against the shell (phase 2):
+
+5. **The knobs**: knobs 1-3 are the page's K1-K3, 4-6 their Shift cards,
+   7 the fader's job, 8 none. No eight-knob pages in the shell.
+6. **The Move-shaped screens** (Session's 4 x 8 grid, the Set Overview,
+   Loop Mode, the Device View, Workflow, 16 Pitches beside the kit) are
+   shell pages and jobs, any device's to open, not the Move layer's alone.
+
 ## How it fits
 
 | Repository | Holds |
