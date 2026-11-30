@@ -2109,9 +2109,10 @@ void test_synth_track() {
         press(second, Button::MainPush);
         CHECK(has(second.status(), "page=module-pages"));
         frames(second, 8);
-        // It declares no ui_hierarchy and has no UI of its own: Schwung's
-        // component editor, its preset browser.
-        CHECK(has(second.status(), "pages=") && !has(second.status(), "pages=-") && has(second.status(), ",view=compedit"));
+        // It declares no ui_hierarchy, has no UI of its own and no presets:
+        // its chain_params' grid, as Schwung's co-run gives such a module,
+        // not the component editor's empty preset browser.
+        CHECK(has(second.status(), "pages=") && !has(second.status(), "pages=-") && !has(second.status(), ",view="));
         press(second, Button::Back);
         frames(second, 1);
         CHECK(has(second.status(), "page=synth-play") && has(second.status(), "item=fx2"));

@@ -1576,8 +1576,17 @@ function drawComponentLoading() {
 // The module declares no ui_hierarchy. Schwung runs its own ui_chain.js or
 // ui.js when it has one; Melodee runs no module's UI, and shows such a
 // module's grid from its chain_params instead. Without one: Schwung's preset
-// browser.
+// browser, unless it has no presets and some chain_params, which get their
+// grid too (as Schwung's co-run gives a preset-less module its parameters,
+// enterComponentEditFallback's buildSynthHierarchyFromChainParams), so its
+// knobs turn its values rather than dead-end on "No presets".
 let editComponentPresetCount = 0, editComponentPreset = 0, editComponentPresetName = "";
+function presetLessWithParams(s, p) {
+    const count = parseInt(getSlotParam(s, `${p}:preset_count`) || "0");
+    if (count > 0) return false;
+    const params = parseJson(getSlotParam(s, `${p}:chain_params`));
+    return Array.isArray(params) && params.some((one) => one && one.key);
+}
 function moduleUiPath() {
     if (!moduleDir) return null;
     let uiPath = `${moduleDir}/ui_chain.js`;
@@ -1590,7 +1599,7 @@ function moduleUiPath() {
     return moduleFileExists(`${moduleDir}/ui.js`) ? `${moduleDir}/ui.js` : null;
 }
 function enterComponentEditFallback(s, comp, entry) {
-    if (moduleUiPath()) {
+    if (moduleUiPath() || presetLessWithParams(s, prefixOf(comp))) {
         enterParamPages(s, comp, prefixOf(comp), entry && entry.page || null, componentParamPagesIo(s), null,
                         entry && entry.page ? { enter: !!entry.enter } : undefined);
         return;
