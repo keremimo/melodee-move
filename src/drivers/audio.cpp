@@ -4,12 +4,12 @@
 // melodee-move's own runtime runs it (src/move/spi_host.cpp), in the order that gives a pad the shortest way
 // to the speaker:
 //
-//   MIDI out and lights -> exchange (blocks ~2.9 ms) -> screen chunk asked for -> controls and MIDI in
-//   to the MIDI thread -> render() -> audio out
+//   MIDI out and lights -> exchange (blocks ~2.9 ms) -> screen chunk asked for -> controls to the app on this
+//   thread (move_now(): a pad's note into this block) and on to the MIDI thread, MIDI in too -> render() -> audio out
 //
-// A pad reaches the app on the MIDI thread, which wakes at once and queues it for the engine: it sounds a
-// block later than on melodee-move's own app, which played it on this thread (the plan's phase 4 brings that
-// path back).
+// A pad that can only play a note sounds in the block rendered right after it was read, as on melodee-move's own
+// app (its App::audio_event()); the MIDI thread still gets it and does the rest (melodee-sample's
+// melodee/move/direct_pads.cpp).
 #include "drivers/audio.h"
 #include "drivers/link.h"
 #include "move/memory.h"
@@ -161,6 +161,7 @@ void AudioDevice::run(std::atomic<bool>& running, std::atomic<bool>& failed, Aud
             if (e.cable == move::spi::cable_controls) {
                 const MoveInput in = decode_move(e.bytes.data(), e.size, began);
                 if (in.kind == MoveInput::Kind::None) continue;
+                move_now(in); // the app in this cycle: a pad sounds in the block rendered below (App::move_now())
                 if (link.controls.push(in)) arrived = true;
                 else link.dropped_in.fetch_add(1, std::memory_order_relaxed);
             } else if (e.cable == move::spi::cable_external) {

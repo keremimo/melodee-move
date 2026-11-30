@@ -91,6 +91,11 @@ wait "$app" 2> /dev/null || true
 # The power key (src/drivers/power_button.cpp): the simulated XMOS asks "shut down?" (cable 14, transfer 2500,
 # ~7 s in), the Exit sheet opens asking so; Back stays, and the XMOS is told no; it drops the question (transfer
 # 4000) and asks again (6000), and the push says yes: the project saved, the XMOS told yes, the Move asked to shut
+# down (no com.ableton.system here: the app leaves, as it would for Ableton's app to ask again).
+# First a pad's way to the sound (melodee-sample's melodee/move/direct_pads.cpp): Row 2 and pad 1, read in the simulated
+# cycle (transfers 2000-2300), reach the app on the audio thread before that cycle's render (App::move_now()), then the
+# Move layer on the MIDI thread. The track is empty, so nothing goes to the engine (the sound itself, a kit pad heard
+# in the block after it was read and its MIDI thread's NoteOn dropped, is melodee-sample's --melodee-move-jobs check).
 script="2000:0xbf,42,127;2010:0xbf,42,0;2200:0x9f,68,100;2300:0x8f,68,0;3000:p0x08,80;4500:p0x00,80;6500:p0x08,79"
     build/one/melodee --audio-output "simulated:$script" --runtime-dir "$CTL" --seconds 40 > "$RUN/power-log" 2>&1 &
 app=$!
@@ -102,6 +107,10 @@ wait_for() { # wait_for WHAT PATTERN SECONDS: the status line shows PATTERN
         kill -0 "$app" 2> /dev/null || fail "$1: it stopped"
         sleep 0.1
     done
+}
+wait_for "the cycle's controls on the audio thread" 'melodee_move_now=[4-9]' 15
+ctl status | grep -q 'melodee_track=2 ' || fail "Row 2 did not select track 2: $(ctl status | grep -o 'melodee_track=[0-9]*')"
+ctl status | grep -q 'melodee_move_direct=0/0' || fail "an empty track's pad went to the engine: $(ctl status | grep -o 'melodee_move_direct=[^ ]*')"
 wait_for "the XMOS's question" 'melodee_exit=1' 20
 ctl move back > /dev/null
 wait_for "Back on the question" 'melodee_exit=0' 3
