@@ -79,6 +79,23 @@ Each phase leaves the Move working and released as now.
    row of [PARITY.md](PARITY.md) on a Move, scripted where a press and a
    screen grab can tell, then by hand.
 
+Phase 4 as it stands (2026-11-30), each on the seams the rule below allows:
+the Move's own lights (melodee-sample `melodee/move/move_lights.*` from the
+shell's state, sample-base's `MoveLights`, this repository's driver on
+`move::Lights`); the power key's question (sample-base's
+`PowerButton::asks()` / `answer()`, `src/drivers/power_button.cpp`); a pad
+straight to its sound in the cycle that read it (sample-base's `move_now()`,
+melodee-sample's `direct_pads.cpp`, ellic-core's `EngineHost::hand_note()`);
+the screen reader's voice (melodee-sample's `shell/voice.h` and
+`screen_reader.*`, `src/hooks/voice.cpp`); Schwung's synths and effects as a
+plug-in kind of melodee-sample's rack (`plugin/plugin_kinds.h`,
+`src/hooks/schwung_modules.cpp`); the new binary packed as its own Schwung
+tool, `melodee-one`, beside the shipped one (`tools/bundle-one.sh`,
+`install-schwung-tool.sh --one`). Still to come: a module's own pages and menu
+(QuickJS) and the jobs on them (CanvasTurn, CanvasPush, CanvasBack,
+ModuleMenu), ToggleMotion, TurnMainEffect and PasteBounced, the lights still
+listed in the hand-over, and everything checked on a real Move.
+
 Afterwards a new page in melodee-sample lands with its 128 x 64 drawing (the
 generic layout until then), and a new job takes a key in the Move layer
 where the MPC's own key is not enough.
