@@ -48,6 +48,14 @@ struct Link {
     move::SpscRing<MoveInput, 1024> controls;        // cycle -> MIDI thread
     move::SpscRing<ExternalMidi, 512> external_in;   // cycle -> MIDI thread
     move::SpscRing<ExternalMidi, 512> external_out;  // MIDI thread -> cycle
+    // Schwung modules' MIDI out (src/hooks/schwung_modules.cpp, midi_send_external), on cable 2 with Melodee's own:
+    // a queue for each thread that plays modules (the audio thread, its render workers: each its own, never waiting),
+    // and one for any other thread (one at a time, the hook's lock).
+    static constexpr unsigned module_threads = 8;
+    std::array<move::SpscRing<ExternalMidi, 256>, module_threads> module_out; // a playing thread -> cycle
+    std::atomic<unsigned> module_out_taken {0};                                 // queues handed to playing threads
+    move::SpscRing<ExternalMidi, 256> module_other_out;                         // a module's own thread -> cycle
+    std::atomic<uint64_t> module_sent {0}, module_dropped {0};
     move::SpscRing<std::array<uint8_t, 3>, 1024> leds; // MIDI thread -> cycle: a light (note or CC, channel 16), or a piece of an LED SysEx
     move::TripleBuffer<move::Frame> screen;          // screen thread -> cycle
     move::SpscRing<std::array<uint8_t, 2>, 64> power_in; // cycle -> control thread: the XMOS's state flags and charge

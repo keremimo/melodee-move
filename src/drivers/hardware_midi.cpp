@@ -260,6 +260,7 @@ std::string HardwareMidi::json() const {
            std::to_string(link.leds_sent.load()) + ",\"pads_lit\":" + std::to_string(pads) + ",\"steps_lit\":" +
            std::to_string(steps) + ",\"play\":\"" + play + "\"},\"power_answers\":{\"no\":" +
            std::to_string(link.answered_no.load()) + ",\"yes\":" + std::to_string(link.answered_yes.load()) + "}";
+    out += ",\"module_midi\":{\"sent\":" + std::to_string(link.module_sent.load()) + ",\"dropped\":" + std::to_string(link.module_dropped.load()) + '}';
     return out + ",\"send_drops\":" + std::to_string(send_drops) + '}';
 }
 

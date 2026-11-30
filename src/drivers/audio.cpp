@@ -124,6 +124,14 @@ void AudioDevice::run(std::atomic<bool>& running, std::atomic<bool>& failed, Aud
         move_link::ExternalMidi out;
         while (count < move::spi::external_out_slots && link.external_out.pop(out))
             if (uint32_t packet = move::spi::usb_midi_out_packet(move::spi::cable_external, out.bytes.data(), out.size)) packets[count++] = packet;
+        const unsigned own_count = count;
+        auto modules_out = [&](move::SpscRing<move_link::ExternalMidi, 256>& modules) { // Schwung modules' (midi_send_external)
+            while (count < move::spi::external_out_slots && modules.pop(out))
+                if (uint32_t packet = move::spi::usb_midi_out_packet(move::spi::cable_external, out.bytes.data(), out.size)) packets[count++] = packet;
+        };
+        for (auto& modules : link.module_out) modules_out(modules);
+        modules_out(link.module_other_out);
+        link.module_sent.fetch_add(count - own_count, std::memory_order_relaxed);
         const unsigned midi_count = count;
         std::array<uint8_t, 3> led;
         while (count < move::spi::midi_out_slots && link.leds.pop(led)) {
