@@ -19,19 +19,29 @@
 //   - Melodee's tempo and transport (get_bpm(), get_clock_status(), the move_info), from the rack's play head;
 //   - its MIDI out (midi_send_external) on the Move's MIDI port, with Melodee's own (drivers/link.h module_out).
 //
-// Threads: the rack opens it on its own thread; the audio thread alone calls the module from then on, as Schwung's
-// contract wants one thread for a module, everything else reaching it through hooks/module_calls.h (queued values,
-// reads answered by the next block); the rack's screen thread runs its pages; the rack destroys it off the audio
-// thread. Not yet: a source module (webstream) rendered ahead of the audio thread, the audio input page, Schwung's
-// keyboard on the pads, the Module page's Swap / Remove / Auto Sample rows (Shift + push and Delete + push do those).
+//   - the Move's knob touches (Schwung's knob overlay) and pads on its pages, the pads its keyboard's keys while it
+//     has them (they play nothing then), lit in its colours, the knob rings it lights; its screen reader's words,
+//     said by Melodee's; its Module page's Swap Module, Remove Module and Auto Sample, done by Melodee's shell
+//     (melodee-sample plugin/screen_source.h: ScreenLights, screenSaid(), ScreenAction);
+//   - the names of its presets as each was loaded, kept with the project (a module names only the one it is on).
+//
+// Threads: the rack opens it on its own thread; one thread alone calls the module from then on, as Schwung's contract
+// wants: the audio thread, or for a source (Webstream, Radio Garden: "midi_in": false) a thread of its own that
+// renders about twelve blocks (35 ms) ahead, so a stall of its (a stream starting) is never the audio thread's, which
+// takes the next finished block. Everything else reaches it through hooks/module_calls.h (queued values, reads
+// answered by the next block); the rack's screen thread runs its pages; the rack destroys it off the audio thread.
+// The audio input a module reads (its mapped page) is put there by the SPI cycle (drivers/audio.cpp, module_input()).
 #include "app/module_host.h"
 #include "app/schwung_pages.h"
 #include "drivers/link.h"
 #include "hooks/module_calls.h"
+#include "hooks/voice.h"
 #include "melodee/plugin/plugin_files.h"
 #include "melodee/plugin/plugin_kinds.h"
 #include "melodee/plugin/screen_source.h"
 #include "move/controls.h"
+#include "move/lights.h"
+#include "move/memory.h"
 #include <juce_audio_processors_headless/juce_audio_processors_headless.h>
 #include <juce_graphics/juce_graphics.h>
 #include <melodee_screen.h>
@@ -43,8 +53,11 @@
 #include <cstring>
 #include <filesystem>
 #include <memory>
+#include <map>
 #include <mutex>
+#include <pthread.h>
 #include <sstream>
+#include <thread>
 
 namespace fs = std::filesystem;
 
@@ -56,6 +69,29 @@ using Clock = std::chrono::steady_clock;
 std::string modules_root() {
     const char* own = std::getenv("MELODEE_SCHWUNG_MODULES"); // the simulated Move's checks
     return own && *own ? own : "/data/UserData/schwung/modules";
+}
+
+// The modules a Swap from a module's own Module page may pick, for Schwung's picker (JSON: [{id, name, abbrev,
+// component_type, subcategory}]): the sound generators or the audio effects of the install, read again as Schwung
+// scans at each opening, those Melodee can load (API 2), each with what its module.json declares of what the picker
+// reads.
+std::string swappable_modules(bool instrument) {
+    auto declared = [](const juce::var& value) { return value.isVoid() || value.isUndefined() ? juce::String() : value.toString(); };
+    juce::Array<juce::var> list;
+    for (const auto& info : app::scan_modules(modules_root(), instrument ? "sound_generators" : "audio_fx")) {
+        if (info.api != 2) continue;
+        const auto manifest = juce::JSON::parse(juce::String::fromUTF8(info.manifest.c_str()));
+        auto type = manifest["component_type"];
+        if (type.isVoid() || type.isUndefined()) type = manifest["capabilities"]["component_type"];
+        auto* one = new juce::DynamicObject();
+        one->setProperty("id", juce::String::fromUTF8(info.id.c_str()));
+        one->setProperty("name", juce::String::fromUTF8(info.name.c_str()));
+        one->setProperty("abbrev", declared(manifest["abbrev"]));
+        one->setProperty("component_type", declared(type));
+        one->setProperty("subcategory", declared(manifest["subcategory"]));
+        list.add(juce::var(one));
+    }
+    return juce::JSON::toString(juce::var(list), true).toStdString();
 }
 
 // The module whose folder is `path` (a sound generator or an audio effect), from Schwung's own scan of its folder.
@@ -103,6 +139,7 @@ int send_module_midi(const uint8_t* packets, int length) {
             ok = link.module_other_out.push(m);
         }
         if (!ok) { link.module_dropped.fetch_add(1, std::memory_order_relaxed); break; }
+        link.module_queued.fetch_add(1, std::memory_order_relaxed);
         ++sent;
     }
     return sent;
@@ -117,7 +154,8 @@ public:
     SchwungModule(std::unique_ptr<app::LoadedModule> loaded, bool is_instrument)
         : AudioPluginInstance(is_instrument ? BusesProperties().withOutput("Out", juce::AudioChannelSet::stereo())
                                             : BusesProperties().withInput("In", juce::AudioChannelSet::stereo()).withOutput("Out", juce::AudioChannelSet::stereo())),
-          module(std::move(loaded)), instrument(is_instrument), pages_possible(!app::SchwungPages::shared_folder().empty()) {
+          module(std::move(loaded)), instrument(is_instrument), source(is_instrument && module->source),
+          pages_possible(!app::SchwungPages::shared_folder().empty()) {
         // Its values as hosted parameters: the knobs on its box in the Device View first (Schwung's chain editor),
         // then the rest in the module's order; a selector (set first, from its list) and an action are not values.
         std::vector<size_t> order;
@@ -132,8 +170,12 @@ public:
             addHostedParameter(std::make_unique<Parameter>(*this, n));
         }
         if (!module->preset_name_param.empty() && module->preset_name.empty()) module->preset_name = module->get_now(module->preset_name_param);
+        if (!module->preset_name.empty()) preset_names[module->preset] = module->preset_name;
+        if (source) ahead = std::thread([this] { render_ahead(); });
     }
     ~SchwungModule() override {
+        stopping.store(true, std::memory_order_relaxed);
+        if (ahead.joinable()) ahead.join(); // a source's thread, before anything it calls goes
         std::lock_guard<std::mutex> held(busy);
         pages.reset(); // its QuickJS before the module it reads
     }
@@ -159,9 +201,9 @@ public:
     bool hasEditor() const override { return false; }
 
     // ------------------------------------------------ its presets, as programs
-    // Numbered as the module numbers them; the one it is on named as it says (its preset_name), the others by their
-    // number (a module names only the preset it is on). Picked: set on its next block, then its name and every
-    // value read back.
+    // Numbered as the module numbers them; each named as the module named it when it was on it (its preset_name: a
+    // module names only the preset it is on), remembered and kept with the project, the others by their number.
+    // Picked: set on its next block, then its name and every value read back.
     int getNumPrograms() override {
         std::lock_guard<std::mutex> held(busy);
         return module->preset_param.empty() ? 1 : std::max(1, preset_count());
@@ -181,6 +223,7 @@ public:
         std::lock_guard<std::mutex> held(busy);
         if (module->preset_param.empty()) return {};
         if (program == module->preset && !module->preset_name.empty()) return juce::String::fromUTF8(module->preset_name.c_str());
+        if (auto known = preset_names.find(program); known != preset_names.end()) return juce::String::fromUTF8(known->second.c_str());
         return "Preset " + juce::String(program + 1);
     }
     void changeProgramName(int, const juce::String&) override {}
@@ -202,6 +245,11 @@ public:
         if (pages) { kept_pages = pages->page_states(); kept_record = pages->preset_record(); }
         if (!kept_pages.empty()) kept->setProperty("pages", juce::String::fromUTF8(kept_pages.c_str()));
         if (!kept_record.empty()) kept->setProperty("record", juce::String::fromUTF8(kept_record.c_str()));
+        if (!preset_names.empty()) {
+            auto* names = new juce::DynamicObject();
+            for (const auto& [n, name] : preset_names) names->setProperty(juce::Identifier(juce::String(n)), juce::String::fromUTF8(name.c_str()));
+            kept->setProperty("names", juce::var(names));
+        }
         const auto text = juce::JSON::toString(juce::var(kept), true).toStdString();
         out.replaceAll(text.data(), text.size());
     }
@@ -222,6 +270,9 @@ public:
                 for (const auto& v : object->getProperties()) values.emplace_back(v.name.toString().toStdString(), v.value.toString().toStdString());
             kept_pages = kept["pages"].toString().toStdString();
             kept_record = kept["record"].toString().toStdString();
+            if (auto* names = kept["names"].getDynamicObject())
+                for (const auto& n : names->getProperties())
+                    if (const int at = n.name.toString().getIntValue(); at >= 0) preset_names[at] = n.value.toString().toStdString();
         } else {
             std::istringstream in(text);
             std::string line;
@@ -236,7 +287,10 @@ public:
                 else calls.set(*module, key, value);
             }
         if (!module->preset_name_param.empty())
-            if (auto name = calls.get(*module, module->preset_name_param, std::chrono::milliseconds(100)); name && !name->empty()) module->preset_name = *name;
+            if (auto name = calls.get(*module, module->preset_name_param, std::chrono::milliseconds(100)); name && !name->empty()) {
+                module->preset_name = *name;
+                preset_names[module->preset] = *name;
+            }
         pages.reset(); // started again, with what was kept
         pages_failed = false;
     }
@@ -256,20 +310,13 @@ public:
                 app::set_module_transport(at->getIsPlaying(), at->getPpqPosition().orFallback(0.0), unsigned(std::max(1, signature.numerator)),
                                           unsigned(std::max(1, signature.denominator)));
             }
+        if (source) { play_ahead(buffer, midi); return; }
         if (!calls.begin(*module)) {
             if (instrument) buffer.clear();
             return;
         }
         void* instance = module->instance;
-        if (dirty_any.exchange(false, std::memory_order_acq_rel))
-            for (auto* p : getParameters())
-                if (auto* own = dynamic_cast<Parameter*>(p); own && own->dirty.exchange(false, std::memory_order_acq_rel)) {
-                    char text[96];
-                    own->text_into(text, sizeof text);
-                    const char* key = module->params[own->index].key.c_str();
-                    if (module->api) module->api->set_param(instance, key, text);
-                    else if (module->fx_api) module->fx_api->set_param(instance, key, text);
-                }
+        set_values();
         for (const auto meta : midi) {
             const auto m = meta.getMessage();
             const int size = std::min(m.getRawDataSize(), 3);
@@ -324,11 +371,12 @@ public:
             for (uint32_t y = 0; y < frame.height; ++y) std::fill(frame.pixels + y * frame.stride, frame.pixels + y * frame.stride + frame.width, 0u);
             return true;
         }
-        if (!entered) { pages->enter(); entered = true; left_seen = false; }
+        if (!entered) enter_pages();
         if (stale) read_back();
         juce::Graphics g(image);
         pages->frame(g);
         note_left();
+        publish();
         const auto& lit = pages->screen().pixels;
         for (uint32_t y = 0; y < frame.height && y < uint32_t(app::SchwungDisplay::height); ++y)
             for (uint32_t x = 0; x < frame.width && x < uint32_t(app::SchwungDisplay::width); ++x) {
@@ -355,7 +403,7 @@ public:
         shift.store(in.shift, std::memory_order_relaxed);
         used = false;
         if (!ready()) { used = in.key != melodee::ScreenKey::Back; return true; }
-        if (!entered) { pages->enter(); entered = true; left_seen = false; }
+        if (!entered) enter_pages();
         auto cc = [&](uint8_t number, uint8_t value) { pages->midi(0xb0, number, value); };
         auto detents = [&](uint8_t number, int delta) {
             for (int n = 0; n < std::min(std::abs(delta), 16); ++n) cc(number, delta > 0 ? 1 : 127);
@@ -375,8 +423,21 @@ public:
         case melodee::ScreenKey::Knob:
             if (in.index < 8 && in.value) { detents(uint8_t(move::knob_first_cc + in.index), in.value); used = true; }
             break;
+        case melodee::ScreenKey::Touch: // its knob overlay: the touch as the Move sends it, a note 0-7
+            if (in.index < 8) { pages->midi(in.value ? 0x90 : 0x80, in.index, in.value ? 127 : 0); used = true; }
+            break;
+        case melodee::ScreenKey::Pad: // a pad as a note (68-99), as the shim forwards it: its keyboard's key, a page's pad
+            if (in.index < 32) {
+                pages->midi(in.value ? 0x90 : 0x80, uint8_t(68 + in.index), uint8_t(std::clamp<int32_t>(in.value, 0, 127)));
+                used = true;
+            }
+            break;
+        case melodee::ScreenKey::Pressure:
+            if (in.index < 32) { pages->midi(0xa0, uint8_t(68 + in.index), uint8_t(std::clamp<int32_t>(in.value, 0, 127))); used = true; }
+            break;
         default: break;
         }
+        publish();
         redraw.store(true, std::memory_order_release);
         ++inputs_taken;
         return true;
@@ -396,11 +457,39 @@ public:
     bool takeRedraw() override {
         return redraw.exchange(false, std::memory_order_acq_rel) || Clock::now() - drawn_at > std::chrono::milliseconds(40);
     }
-    uint32_t screenKeys() const override { return melodee::screen_key_back | melodee::screen_key_knobs; }
+    uint32_t screenKeys() const override {
+        return melodee::screen_key_back | melodee::screen_key_knobs | (pads_taken.load(std::memory_order_acquire) ? melodee::screen_key_pads : 0u);
+    }
+    bool screenLights(melodee::ScreenLights& out) const override {
+        std::lock_guard<std::mutex> held(shown_lock);
+        out = shown_lights;
+        return lights_any;
+    }
+    uint32_t screenSaid(std::string& out) const override {
+        std::lock_guard<std::mutex> held(shown_lock);
+        out = said;
+        return said_serial;
+    }
+    bool screenAction(melodee::ScreenAction& out) override {
+        std::lock_guard<std::mutex> held(shown_lock);
+        if (actions.empty()) return false;
+        out = std::move(actions.front());
+        actions.erase(actions.begin());
+        return true;
+    }
     bool wantsProcess() const override { return calls.pending() || dirty_any.load(std::memory_order_acquire); }
 
-    // For --melodee-plugin-open: frames drawn and inputs taken.
+    // For --melodee-plugin-open: frames drawn and inputs taken; and what it says of the play head it was given (its
+    // "bpm" and "clock", where it answers them: the stand-in synth does) and how much it put out on the Move's MIDI.
     unsigned frames_drawn = 0, inputs_taken = 0;
+    std::string report() {
+        std::lock_guard<std::mutex> held(busy);
+        const auto answers = calls.get(*module, std::vector<std::string> {"bpm", "clock"}, std::chrono::milliseconds(100));
+        auto shown = [](const std::optional<std::string>& a) { return a && !a->empty() ? *a : std::string("-"); };
+        const auto& link = move_link::Link::get();
+        return "bpm=" + shown(answers[0]) + ",clock=" + shown(answers[1]) + ",midi_out=" +
+               std::to_string(link.module_queued.load(std::memory_order_relaxed)) + ",late=" + std::to_string(late.load(std::memory_order_relaxed));
+    }
 
 private:
     static constexpr unsigned app_frames = 128; // as Schwung calls a module
@@ -472,6 +561,105 @@ private:
         std::atomic<float> value {0};
     };
 
+    // The values turned since (the rack's, the cards'), set on the module: the thread that plays it, in its block.
+    void set_values() {
+        if (!dirty_any.exchange(false, std::memory_order_acq_rel)) return;
+        void* instance = module->instance;
+        for (auto* p : getParameters())
+            if (auto* own = dynamic_cast<Parameter*>(p); own && own->dirty.exchange(false, std::memory_order_acq_rel)) {
+                char text[96];
+                own->text_into(text, sizeof text);
+                const char* key = module->params[own->index].key.c_str();
+                if (module->api) module->api->set_param(instance, key, text);
+                else if (module->fx_api) module->fx_api->set_param(instance, key, text);
+            }
+    }
+
+    // A source's own thread (as melodee-move's SynthPlayer plays one): its blocks made up to `ahead_blocks` ahead of
+    // the audio thread, each with the values and reads waiting, and the notes the audio thread passed on.
+    void render_ahead() {
+        move::prefault_stack();
+        app::module_audio_thread();
+        plays_modules = true;
+        pthread_setname_np(pthread_self(), "melodee-source");
+        while (!stopping.load(std::memory_order_relaxed)) {
+            if (blocks_made.load(std::memory_order_relaxed) - blocks_taken.load(std::memory_order_acquire) >= ahead_blocks || !calls.begin(*module)) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                continue;
+            }
+            set_values();
+            std::array<uint8_t, 3> m;
+            while (source_midi.pop(m)) if (module->api->on_midi) module->api->on_midi(module->instance, m.data(), 3, 0);
+            Block next {};
+            module->api->render_block(module->instance, next.data(), int(app_frames));
+            calls.end();
+            if (blocks.push(next)) {
+                blocks_made.fetch_add(1, std::memory_order_release);
+                primed.store(true, std::memory_order_relaxed);
+            }
+        }
+    }
+    // The audio thread's side of a source: its notes to its thread, its blocks handed out as the engine asks; one
+    // not made in time is silence (counted, once it has started).
+    void play_ahead(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi) {
+        for (const auto meta : midi) {
+            const auto msg = meta.getMessage();
+            if (msg.getRawDataSize() < 1 || msg.getRawData()[0] >= 0xf0) continue;
+            std::array<uint8_t, 3> m {};
+            for (int k = 0; k < std::min(msg.getRawDataSize(), 3); ++k) m[size_t(k)] = msg.getRawData()[k];
+            source_midi.push(m);
+        }
+        constexpr float scale = 1.0f / 32768.0f;
+        const int frames = buffer.getNumSamples();
+        float* left = buffer.getWritePointer(0);
+        float* right = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : left;
+        for (int f = 0; f < frames; ++f) {
+            if (used >= app_frames) {
+                if (blocks.pop(ahead_block)) blocks_taken.fetch_add(1, std::memory_order_release);
+                else {
+                    ahead_block.fill(0);
+                    if (primed.load(std::memory_order_relaxed)) late.fetch_add(1, std::memory_order_relaxed);
+                }
+                used = 0;
+            }
+            left[f] = ahead_block[2 * used] * scale;
+            right[f] = ahead_block[2 * used + 1] * scale;
+            ++used;
+        }
+    }
+
+    // What Schwung's pages show besides the screen, for any thread (screenLights(), screenSaid(), screenKeys()):
+    // taken after each frame and input. Under `busy`.
+    void publish() {
+        melodee::ScreenLights lights;
+        bool any = false;
+        const auto& rings = pages->knob_rings();
+        for (size_t n = 0; n < rings.size() && n < lights.knobs.size(); ++n)
+            if (rings[n] >= 0) { lights.knobs[n] = rgb(rings[n]); any = true; }
+        const bool keys = pages->pad_blocked();
+        if (keys) {
+            const auto& pads = pages->pad_colours();
+            for (size_t n = 0; n < pads.size() && n < lights.pads.size(); ++n)
+                if (pads[n] >= 0) { lights.pads[n] = rgb(pads[n]); any = true; }
+        }
+        pads_taken.store(keys, std::memory_order_release);
+        std::lock_guard<std::mutex> held(shown_lock);
+        shown_lights = lights;
+        lights_any = any;
+    }
+    static uint32_t rgb(int palette_index) {
+        const auto c = move::palette_rgb(uint8_t(std::clamp(palette_index, 0, 127)));
+        return uint32_t(c.r) << 16 | uint32_t(c.g) << 8 | c.b;
+    }
+    // Schwung's pages entered anew: its keyboard's pads given back, then its pages start over.
+    void enter_pages() {
+        pages->release_pads();
+        pages->enter();
+        entered = true;
+        left_seen = false;
+        publish();
+    }
+
     // Schwung's pages out (its chain editor, Melodee's Device View), once each time they are entered: told through
     // screenLeft(), and started over when next drawn. Under `busy`.
     void note_left() {
@@ -501,7 +689,11 @@ private:
         const auto answers = calls.get(*module, keys, std::chrono::milliseconds(100));
         for (size_t n = 0; n < keys.size() && n < answers.size(); ++n) {
             if (!answers[n] || answers[n]->empty()) continue;
-            if (n == module->params.size()) { module->preset_name = *answers[n]; continue; }
+            if (n == module->params.size()) {
+                module->preset_name = *answers[n];
+                preset_names[module->preset] = *answers[n];
+                continue;
+            }
             if (Parameter* own = hosted(keys[n])) own->mirror(*answers[n]);
         }
     }
@@ -537,10 +729,27 @@ private:
         hooks.module_abbrev = module->info().abbrev;
         hooks.module_dir = module->info().dir;
         hooks.shift = [this] { return shift.load(std::memory_order_relaxed); };
-        hooks.reader = [] { return false; };
-        hooks.presets = instrument;                       // My Presets: a synth's state can be read
-        hooks.instrument = false;                         // no Auto Sample row: Melodee-sample's AUTO SAMPLE page does that job
-        hooks.modules = [] { return std::string("[]"); }; // swapped from the Device View (Shift + push), not from here
+        hooks.reader = [] { return move_reader_on(); }; // Schwung's list layout while Melodee's screen reader is on
+        hooks.say = [this](const std::string& text) {   // said by Melodee's screen reader (melodee-sample's speak())
+            std::lock_guard<std::mutex> held(shown_lock);
+            said = text;
+            ++said_serial;
+        };
+        hooks.presets = instrument;                  // My Presets: a synth's state can be read
+        hooks.instrument = instrument && !source;    // Auto Sample on its Module page: Melodee's AUTO SAMPLE sheet
+        hooks.modules = [this] { return swappable_modules(instrument); };
+        hooks.action = [this](const std::string& what) { // its Module page's rows, the shell's to do
+            melodee::ScreenAction action;
+            if (what == "remove") action.kind = melodee::ScreenAction::Kind::Remove;
+            else if (what == "auto_sample") action.kind = melodee::ScreenAction::Kind::Sample;
+            else if (what.rfind("swap ", 0) == 0 && what.size() > 5) {
+                action.kind = melodee::ScreenAction::Kind::Swap;
+                action.path = modules_root() + (instrument ? "/sound_generators/" : "/audio_fx/") + what.substr(5);
+            } else return;
+            std::lock_guard<std::mutex> held(shown_lock);
+            actions.push_back(std::move(action));
+        };
+        hooks.pad_block = [this](bool on) { pads_taken.store(on, std::memory_order_release); };
         hooks.page_states = kept_pages;
         hooks.preset_record = kept_record;
         std::string why;
@@ -557,6 +766,7 @@ private:
     std::unique_ptr<app::LoadedModule> module;
     hooks::ModuleCalls calls;
     const bool instrument;
+    const bool source;         // a sound source rendered ahead on its own thread (render_ahead())
     const bool pages_possible; // Schwung's shared code is there (the Move's install, MELODEE_SCHWUNG_ROOT)
     std::array<int16_t, 2 * app_frames> made {};
     unsigned used = app_frames; // frames of `made` handed out
@@ -570,6 +780,25 @@ private:
     std::atomic<bool> shift {false}, redraw {true};
     Clock::time_point drawn_at {};
     juce::Image image {juce::Image::ARGB, app::SchwungDisplay::width, app::SchwungDisplay::height, true};
+    std::map<int, std::string> preset_names; // as the module named each preset while on it (under `busy`)
+    // What its pages show besides the screen (publish(), hooks.say, hooks.action), for any thread.
+    mutable std::mutex shown_lock;
+    melodee::ScreenLights shown_lights;
+    bool lights_any = false;
+    std::string said;
+    uint32_t said_serial = 0;
+    std::vector<melodee::ScreenAction> actions;
+    std::atomic<bool> pads_taken {false}; // its keyboard has the pads
+    // A source's thread and the blocks it made ahead (render_ahead(), play_ahead()).
+    static constexpr uint64_t ahead_blocks = 12; // 35 ms: Webstream was seen to stall 22 ms
+    using Block = std::array<int16_t, 2 * app_frames>;
+    std::thread ahead;
+    std::atomic<bool> stopping {false}, primed {false};
+    move::SpscRing<Block, 16> blocks;
+    move::SpscRing<std::array<uint8_t, 3>, 64> source_midi;
+    std::atomic<uint64_t> blocks_made {0}, blocks_taken {0};
+    std::atomic<unsigned> late {0};
+    Block ahead_block {};
 };
 
 bool describe(const std::string& path, melodee::PluginFile& out) {
@@ -606,6 +835,10 @@ const bool registered = [] {
     kind.describe = describe;
     kind.open = open;
     kind.folders = folders;
+    kind.report = [](juce::AudioPluginInstance& instance) {
+        auto* module = dynamic_cast<SchwungModule*>(&instance);
+        return module ? module->report() : std::string();
+    };
     melodee::register_plugin_kind(kind);
     app::set_external_midi(send_module_midi);
     return true;

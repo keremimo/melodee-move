@@ -7,12 +7,14 @@
 // on, as Schwung saved it; a Move without Schwung's sidecar (or the simulated one) has none.
 #include "hooks/voice.h"
 #include "melodee/shell/voice.h"
+#include <atomic>
 #include <iostream>
 
 namespace {
 
 move::Speech speech;
 bool started = false;
+std::atomic<bool> reader_on {false};
 
 // One thread asks (the app's screen thread): the sidecar started the first time.
 bool enabled() {
@@ -20,7 +22,9 @@ bool enabled() {
         started = true;
         if (speech.start()) std::cerr << "melodee: speech through Schwung's screen reader (schwung-tts)\n";
     }
-    return speech.enabled();
+    const bool on = speech.enabled();
+    reader_on.store(on, std::memory_order_relaxed);
+    return on;
 }
 bool say(const std::string& text) { return speech.say(text); }
 const char* state() { return speech.state(); }
@@ -40,3 +44,4 @@ const bool set = [] {
 } // namespace
 
 move::Speech& move_speech() { return speech; }
+bool move_reader_on() { return reader_on.load(std::memory_order_relaxed); }
