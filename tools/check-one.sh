@@ -64,6 +64,12 @@ ctl move row1 > /dev/null
 expect "Row 1" melodee_track=1
 ctl move step 1 > /dev/null
 expect "Step 1" melodee_move_job=ClearStep
+# Song (Shift + Step 13): a pad picks a lane and a bar; Back leaves.
+ctl move hold shift > /dev/null; ctl move step 13 > /dev/null; ctl move release shift > /dev/null
+expect "Shift + Step 13" melodee_page=7 melodee_move_job=Song
+ctl move pad 19 > /dev/null # the third row from the bottom: the bank's second lane
+expect "a pad on Song" melodee_track=2 melodee_move_job=SongPick
+ctl move back > /dev/null
 moves=$(ctl status | tr ' ' '\n' | grep -E '^melodee_move_(missing|missing_last)=' | tr '\n' ' ')
 ctl screenshot > /dev/null || true
 sleep 0.5
