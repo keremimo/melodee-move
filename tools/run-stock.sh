@@ -43,6 +43,11 @@ give_back() {
 }
 restore() {
     give_back
+    # Ableton's app, and Schwung and every tool started from it, inherit what this run was given: a run's own card
+    # (MELODEE_CARD, SAMPLE_BASE_STORAGE...) would become Tools > Melodee's until the next reboot. Started as at power-on.
+    for name in $(env | sed -n -e 's/^\(MELODEE_[A-Za-z0-9_]*\)=.*/\1/p' -e 's/^\(SAMPLE_BASE_[A-Za-z0-9_]*\)=.*/\1/p'); do
+        unset "$name"
+    done
     pidof MoveLauncher >/dev/null 2>&1 || /etc/init.d/move start
 }
 
