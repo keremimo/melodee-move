@@ -55,7 +55,7 @@ struct Link {
     std::array<move::SpscRing<ExternalMidi, 256>, module_threads> module_out; // a playing thread -> cycle
     std::atomic<unsigned> module_out_taken {0};                                 // queues handed to playing threads
     move::SpscRing<ExternalMidi, 256> module_other_out;                         // a module's own thread -> cycle
-    std::atomic<uint64_t> module_sent {0}, module_dropped {0};
+    std::atomic<uint64_t> module_queued {0}, module_sent {0}, module_dropped {0}; // queued: by the modules, sent: by the cycle
     move::SpscRing<std::array<uint8_t, 3>, 1024> leds; // MIDI thread -> cycle: a light (note or CC, channel 16), or a piece of an LED SysEx
     move::TripleBuffer<move::Frame> screen;          // screen thread -> cycle
     move::SpscRing<std::array<uint8_t, 2>, 64> power_in; // cycle -> control thread: the XMOS's state flags and charge
