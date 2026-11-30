@@ -91,9 +91,9 @@ wait "$app" 2> /dev/null || true
 # Schwung's modules as a plug-in kind (src/hooks/schwung_modules.cpp, melodee-sample's plugin/plugin_kinds.h): the
 # stand-in synth and effect opened as the rack opens a plug-in, a note played, a tone through the effect; their own
 # pages by Schwung's screen code (the release the Move runs, build/deps/schwung, as /data/UserData/schwung) drawn at
-# the Move's 128 x 64, the jog and the click taken (the synth's picture moved by them), Back up to the top and out; the
-# synth's fourth preset picked and named as it names it; each one's values kept (a project saved) and given to a
-# second one opened the same way (the project opened again), every value the same.
+# the Move's 128 x 64, the jog and the click taken (the synth's picture moved by them, its knob 1 moving its value),
+# Back up to the top and out; the synth's fourth preset picked and named as it names it; each one's values kept (a
+# project saved) and given to a second one opened the same way (the project opened again), every value the same.
 export MELODEE_SCHWUNG_ROOT="$PWD/build/deps/schwung"
 [ -f "$MELODEE_SCHWUNG_ROOT/shared/param_pages/page_controller.mjs" ] || fail "no Schwung shared code in $MELODEE_SCHWUNG_ROOT"
 pages=""
@@ -101,8 +101,9 @@ for module in sound_generators/fake audio_fx/fake-fx; do
     said=$(MELODEE_SCHWUNG_MODULES=build/one/modules build/one/melodee --melodee-plugin-open "build/one/modules/$module" 2>&1) ||
         fail "the Schwung module $module did not play or keep its values: $said"
     echo "$said" | grep -q 'kind=MOVE' || fail "$module is not of the Move's kind: $said"
-    moved=1; [ "$module" = sound_generators/fake ] || moved='[01]' # the effect's one page: its click opens nothing
-    echo "$said" | grep -q "screen=128x64 lit=[1-9][0-9]* inputs=2 moved=$moved left=[1-8] " || fail "$module's pages: $said"
+    moved=1 knob=moved # the synth: its click opens Schwung's Sections picker, knob 1 sets its level
+    [ "$module" = sound_generators/fake ] || { moved='[01]'; knob='[a-z]*'; } # the effect's one page: its click opens nothing
+    echo "$said" | grep -q "screen=128x64 lit=[1-9][0-9]* inputs=2 moved=$moved knob=$knob left=[1-8] " || fail "$module's pages: $said"
     echo "$said" | grep -q 'state=same' || fail "$module's values did not come back: $said"
     pages="$pages $(echo "$said" | grep -o 'name=[^ ]*' | head -n 1) $(echo "$said" | grep -o 'screen=[^ ]* lit=[0-9]*')"
 done
