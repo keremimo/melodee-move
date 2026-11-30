@@ -151,6 +151,8 @@ bool param_from(const juce::var& entry, ModuleParam& out) {
 
 void set_external_midi(int (*send)(const uint8_t*, int)) { external_midi.store(send, std::memory_order_release); }
 
+void module_audio_thread() { on_audio_thread = true; }
+
 void set_module_tempo(float bpm_value) { tempo.store(bpm_value, std::memory_order_relaxed); }
 
 void set_module_transport(bool playing, double beats, unsigned upper, unsigned lower) {

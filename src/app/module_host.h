@@ -289,6 +289,10 @@ private:
 // module reading the device page looks for it.
 void module_input(const move::AudioBlock& input);
 
+// The calling thread plays modules (an audio thread, outside SynthPlayer: One Melodee's plug-in kind,
+// src/hooks/schwung_modules.cpp): a module's log() writes nothing from it.
+void module_audio_thread();
+
 // What a module reads of Melodee's clock (get_bpm(), schwung_move_info()).
 void set_module_tempo(float bpm);
 // And of its transport (get_clock_status(), get_beat_position(), the
