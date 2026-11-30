@@ -3,9 +3,11 @@
 // sample-base's MIDI driver on Ableton Move (drivers/link.h). Two ports:
 //   move:surface  the Move's controls and lights. The controls come as the Move's own (read_move(), base
 //                 surface/move_surface.h), which melodee-sample's Move layer drives the pages with; nothing comes
-//                 in on the port as MIDI. What the app writes to it are the MPC's lights (base surface/leds.h),
-//                 put on the Move's for now: the MPC's 16 pads on the left four columns, its transport and mode
-//                 buttons on the Move's (the plan's phase 4 gives the Move lights of its own).
+//                 in on the port as MIDI. The lights are the Move's own (base surface/move_lights.h,
+//                 send_move_lights()): its palette, the pads' fades and the white buttons' brightness, by
+//                 melodee-move's move::Lights. An app that asks for none gets the MPC's lights (base
+//                 surface/leds.h) put on the Move's instead: the MPC's 16 pads on the left four columns, its
+//                 transport and mode buttons on the Move's.
 //   move:usb      external USB MIDI, cable 2 of the SPI page: a device on USB-A and a computer on USB-C together.
 #include "drivers/hardware_midi.h"
 #include "drivers/link.h"
@@ -57,6 +59,10 @@ bool move_button_of(SurfaceButton b, move_surface::Button& out) {
 struct HardwareMidi::Port {
     MidiPortInfo info;
     MidiStreamParser parser; // external SysEx, from its pieces
+    // The surface's: the Move's lights as last asked for (MoveLights' values) and put on its LEDs.
+    move::Lights lights;
+    bool own_lights = false; // the app asked for the Move's own: the MPC's are no longer translated
+    std::array<uint32_t, 128> note_seen {}, cc_seen {};
 };
 
 std::vector<MidiPortInfo> HardwareMidi::enumerate() {
@@ -127,8 +133,64 @@ bool HardwareMidi::send(const std::string& address, const MidiPacket& packet) {
     return true;
 }
 
+// The app's lights on the Move's LEDs: a colour becomes the palette's nearest (worked out once a change), a white
+// light's colour its brightness; move::Lights sends what changed, a pad's fade a frame at a time.
+void HardwareMidi::send_move_lights(const MoveLights& want, std::chrono::steady_clock::time_point now) {
+    auto& link = move_link::Link::get();
+    auto& port = *ports[0];
+    auto& lights = port.lights;
+    if (!port.own_lights) {
+        if (!want.lit() && want.fade_ms() == 0) {
+            bool any = false;
+            for (unsigned n = 0; n < move_surface::pads && !any; ++n) any = want.pad_at(n) != MoveLights::unset;
+            for (unsigned n = 0; n < MoveLights::buttons && !any; ++n) any = want.button_at(move_surface::Button(n)) != MoveLights::unset;
+            if (!any) return; // nothing asked for yet: the MPC's lights stay
+        }
+        port.own_lights = true;
+        port.note_seen.fill(MoveLights::unset);
+        port.cc_seen.fill(MoveLights::unset);
+        lights.set_rgb(true); // the Move's own SPI link carries Ableton's RGB SysEx
+    }
+    lights.set_pad_fade(want.fade_ms());
+    auto colour = [](uint32_t v) {
+        const MoveRgb c = MoveLights::unpack(v);
+        return move::nearest_colour({c.r, c.g, c.b});
+    };
+    auto white = [](uint32_t v) {
+        const MoveRgb c = MoveLights::unpack(v);
+        return uint8_t(std::max({c.r, c.g, c.b}) / 2);
+    };
+    auto follow = [](std::array<uint32_t, 128>& seen, uint8_t number, uint32_t v) {
+        if (v == MoveLights::unset || seen[number] == v) return false;
+        seen[number] = v;
+        return true;
+    };
+    for (unsigned n = 0; n < move_surface::pads; ++n)
+        if (follow(port.note_seen, move_surface::pad_note(n), want.pad_at(n))) lights.pad(n, colour(want.pad_at(n)));
+    for (unsigned n = 0; n < move_surface::steps; ++n) {
+        if (follow(port.note_seen, move_surface::step_note(n), want.step_at(n))) lights.step(n, colour(want.step_at(n)));
+        if (follow(port.cc_seen, uint8_t(move_surface::step_icon_first_cc + n), want.icon_at(n)))
+            lights.step_icon(n, uint8_t(std::min<uint32_t>(want.icon_at(n), 255) / 2));
+    }
+    for (unsigned n = 0; n < move_surface::knobs; ++n)
+        if (follow(port.cc_seen, uint8_t(move_surface::knob_first_cc + n), want.knob_at(n))) lights.knob(n, colour(want.knob_at(n)));
+    for (unsigned n = 0; n < MoveLights::buttons; ++n) {
+        const auto b = move_surface::Button(n);
+        const auto& info = move_surface::buttons[n];
+        if (info.led == move_surface::Led::None || !follow(port.cc_seen, info.cc, want.button_at(b))) continue;
+        lights.button(move::Button(n), info.led == move_surface::Led::Rgb ? colour(want.button_at(b)) : white(want.button_at(b)));
+    }
+    auto send = [&](const uint8_t* message) {
+        if (link.leds.room() < 2) { ++send_drops; return false; }
+        return link.leds.push({message[0], message[1], message[2]});
+    };
+    lights.update(send, 96);
+    lights.update_fades(send, unsigned(link.leds.room() > 8 ? link.leds.room() - 8 : 0), now);
+}
+
 bool HardwareMidi::send_surface(const MidiPacket& packet) {
     auto& link = move_link::Link::get();
+    if (ports[0]->own_lights && packet.size && (packet.bytes[0] == 0xf0 || (packet.bytes[0] & 0xf0) == 0xb0)) return true; // the Move's own lights
     const auto& b = packet.bytes;
     auto light = [&](uint8_t status, uint8_t number, uint8_t value) {
         if (!link.leds.push({uint8_t(status | move_surface::channel), number, value})) ++send_drops;
@@ -173,7 +235,20 @@ std::string HardwareMidi::json() const {
         out += "{\"address\":\"" + open[n].address + "\",\"name\":\"" + open[n].name + "\",\"surface\":" +
                (open[n].surface ? "true" : "false") + '}';
     }
-    return out + "],\"send_drops\":" + std::to_string(send_drops) + '}';
+    // The Move's lights (check-one): whether the app's own are shown, the LED messages the cycle sent, the pads and
+    // steps lit, and Play's colour as asked for.
+    const auto& surface = *ports[0];
+    unsigned pads = 0, steps = 0;
+    for (unsigned n = 0; n < move_surface::pads; ++n) pads += surface.lights.pad_wanted(n) != 0;
+    for (unsigned n = 0; n < move_surface::steps; ++n) steps += surface.lights.step_wanted(n) != 0;
+    char play[8];
+    const uint32_t asked = surface.cc_seen[move_surface::button_cc(move_surface::Button::Play)];
+    std::snprintf(play, sizeof play, "%06x", asked == MoveLights::unset ? 0u : asked);
+    const auto& link = move_link::Link::get();
+    out += "],\"move_lights\":{\"own\":" + std::string(surface.own_lights ? "true" : "false") + ",\"leds_sent\":" +
+           std::to_string(link.leds_sent.load()) + ",\"pads_lit\":" + std::to_string(pads) + ",\"steps_lit\":" +
+           std::to_string(steps) + ",\"play\":\"" + play + "\"}";
+    return out + ",\"send_drops\":" + std::to_string(send_drops) + '}';
 }
 
 MidiPorts HardwareMidi::open_ports() const {

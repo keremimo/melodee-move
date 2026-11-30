@@ -35,6 +35,15 @@ status=$(ctl status)
 after=$(echo "$status" | grep -o 'sounding_blocks=[0-9]*' | cut -d= -f2)
 [ "${after:-0}" -gt "${before:-0}" ] || fail "no sound while playing with the metronome on: $status"
 echo "$status" | grep -q 'move_events=[1-9]' || fail "no Move controls reached the app: $status"
+# The Move's own lights (melodee-sample's melodee/move/move_lights.*) through the driver's palette: shown, sent, the
+# steps lit, Play green while playing (the driver's report comes once a second).
+sleep 1.2
+lights=$(ctl midi)
+echo "$lights" | grep -q '"own":true' || fail "the Move's own lights are not shown: $lights"
+leds=$(echo "$lights" | grep -o '"leds_sent":[0-9]*' | cut -d: -f2)
+[ "${leds:-0}" -gt 40 ] || fail "too few LED messages reached the Move: $lights"
+echo "$lights" | grep -q '"steps_lit":[1-9]' || fail "no steps lit: $lights"
+echo "$lights" | grep -q '"play":"00ff00"' || fail "Play is not green while playing: $lights"
 echo "$status" | grep -q 'canvas=128x64' || fail "not the Move's canvas: $status"
 # The Move layer on the shell (melodee-sample's melodee/move/): Shift + Step 5 opens Tempo, Back leaves it,
 # Note/Session switches to the patterns and back, Row 2 selects track 2, a step puts a note.
