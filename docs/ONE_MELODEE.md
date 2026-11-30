@@ -109,13 +109,33 @@ Every call into a module stays on the audio thread (`src/hooks/module_calls.*`:
 queued values, reads answered by the next block). The Move layer's jobs
 CanvasTurn, CanvasPush, CanvasBack and ModuleMenu are done, with the push
 into a module's pages, Mute + push's bypass and Delete + push's removal from
-the Device View, and a module's presets loading as the wheel turns. Not yet:
-a source module (Webstream) rendered ahead of the audio thread, the audio
-input page, Schwung's keyboard on the pads, the Module page's Swap, Remove
-and Auto Sample rows (Shift + push and Delete + push do the first two).
-Still to come besides: ToggleMotion, TurnMainEffect and PasteBounced, the
-lights still listed in the hand-over, and everything checked on a real
-Move.
+the Device View, and a module's presets loading as the wheel turns.
+
+The gaps after that closed (2026-11-30), again on device-neutral seams
+(melodee-sample `plugin/plugin_screen.h`, `screen_source.h`): a page may take
+knob touches and the pads (`ScreenKey::Touch`, `Pad`, `Pressure`; the pads its
+keys alone while it says so, `screen_key_pads`), light its own knob rings and
+pads (`ScreenLights`, carried on the plug-in's panel), speak through the
+device's screen reader (`screenSaid()`), and ask the shell to swap, remove or
+auto-sample its plug-in (`ScreenAction`, `Context::plugin_page_action()`;
+a removed sound is one undo step, from the Device View's Delete + push too).
+On them a module gets Schwung's knob overlay, its keyboard on the pads, its
+knob rings, its screen reader's words and its Module page's Swap Module,
+Remove Module and Auto Sample rows. A source (Webstream: `"midi_in": false`)
+renders about twelve blocks ahead on a thread of its own; the SPI cycle puts
+the audio input where modules read it (`module_input()`); presets keep the
+names the module gave them as each was loaded, with the project. A
+preset-less module without `ui_hierarchy` or a UI of its own gets its
+`chain_params`' grid, as Schwung's co-run gives it (`host.js`), so its knobs
+turn its values. `tools/check-one.sh` checks the play head reaching a module
+(123 BPM, the clock running), its MIDI out, the effect's knob, and a stand-in
+source heard through its own thread.
+
+Still to come: ToggleMotion, TurnMainEffect and PasteBounced, the lights
+still listed in the hand-over, and everything checked on a real Move (the
+modules above with Schwung's real ones: Webstream's stream, a real effect's
+knobs, the keyboard's typing, MIDI out on the port, a big module's page reads
+on the screen thread).
 
 Afterwards a new page in melodee-sample lands with its 128 x 64 drawing (the
 generic layout until then), and a new job takes a key in the Move layer
