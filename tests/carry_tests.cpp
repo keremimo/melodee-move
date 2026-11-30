@@ -149,7 +149,7 @@ void test_settings() {
     CHECK(text.rfind("last=/card/Melodee/Projects/A.mldp\n", 0) == 0);
     CHECK(has("click=1") && has("pad_fade=2") && has("threshold=-6") && has("rec_gain=6") && has("silence_db=-72"));
     CHECK(has("count_in=1") && has("something=kept"));
-    CHECK(text.find("volume") == std::string::npos && dropped.size() == 1 && dropped[0] == "the main volume");
+    CHECK(has("main_volume=114") && dropped.empty()); // 0.8 of the old gain: sqrt(0.8) of the knob's travel
     CHECK(carry::settings_lines("not the old app's\n", [](const std::string& p) { return p; }).empty());
 }
 

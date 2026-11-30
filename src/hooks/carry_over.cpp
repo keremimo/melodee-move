@@ -9,6 +9,7 @@
 #include <sys/statvfs.h>
 #include <unistd.h>
 #include <algorithm>
+#include <cmath>
 #include <array>
 #include <cerrno>
 #include <cstdio>
@@ -378,7 +379,7 @@ std::string settings_lines(const std::string& old_settings, const std::function<
         {"cv_out", "cv_out"}, {"cv_base", "cv_base"}, {"cv_division", "cv_division"}, {"remote_channel", "remote_channel"},
         {"remote_track_cc", "remote_track_cc"}, {"remote_pattern_cc", "remote_pattern_cc"}, {"remote_scene_cc", "remote_scene_cc"}};
     static const std::map<std::string, std::string> gone {
-        {"track", "the track selected"}, {"volume", "the main volume"}, {"brightness", "the lights' brightness"},
+        {"track", "the track selected"}, {"brightness", "the lights' brightness"},
         {"light_show", "the light show"}, {"show_style", "the light show's style"}, {"pads", "the pad layout (Rows or MPC banks)"},
         {"seq_quantize", "Workflow's quantize"}, {"seq_max_bars", "Workflow's longest pattern"}, {"seq_loop", "Loop Mode's loop"},
         {"loop_latency", "the Looper's input delay"}, {"in_line", "the line input's level"}};
@@ -393,6 +394,10 @@ std::string settings_lines(const std::string& old_settings, const std::function<
         else if (word == "in_threshold") out << "threshold=" << number(word) - 96 << '\n';
         else if (word == "in_gain") out << "rec_gain=" << number(word) - 12 << '\n';
         else if (word == "take_silence") out << "silence_db=" << silence[std::clamp(number(word), 0, 2)] << '\n';
+        // The main volume: the old app's gain in hundredths, the one app's knob place 0-127 on a square taper
+        // (sample-base surface/controls.h), as loud as it was.
+        else if (word == "volume")
+            out << "main_volume=" << std::lround(std::sqrt(std::clamp(number(word), 0, 100) / 100.0) * 127.0) << '\n';
         else if (auto lost = gone.find(word); lost != gone.end()) { if (dropped) dropped->push_back(lost->second); }
         else if (dropped) dropped->push_back(word);
     }

@@ -591,9 +591,11 @@ real data over.
 2. Pads on a kit track: the sound at once (the direct path counts in
    `ctl status`'s `melodee_move_direct`; presses over the control channel do
    not take that path). Pressure, velocity, 16 Pitches, Keys & Scale.
-3. The level: the carried project played quietly (output peak 0.002); the
-   earlier Melodee's main volume (`volume 1`) is not carried. Check the
-   Volume knob and the main level.
+3. The level: the carried project played quietly (output peak 0.002). The
+   main volume is kept in the settings (`main_volume=`, 0-127) and carried
+   from the earlier Melodee's `volume` (a first carry only: one done before
+   this kept the default, 106). Touch the Volume knob: the main meter and
+   the volume; stop and start: as loud as before.
 4. The lights: the palette's look, Setup's pad fade; not done yet: the Set
    Overview's pads, the browser's pulse, some knob rings, a brightness
    setting.
@@ -624,7 +626,7 @@ real data over.
 - Jobs the Move layer names that melodee-sample does not have:
   ToggleMotion, TurnMainEffect, PasteBounced.
 - Settings with no place in the one app (not carried, `Carried over.txt`
-  lists them): the pad layout (Rows or MPC banks), the main volume, the
+  lists them): the pad layout (Rows or MPC banks), the
   lights' brightness, the light show, Workflow's quantize and longest
   pattern, the Looper's input delay (no IN DELAY measure on the Move), the
   line input's level; a track's own MIDI OUT channel.
