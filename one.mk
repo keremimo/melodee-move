@@ -57,7 +57,17 @@ obj_of = $(OBJ)/$(subst /,_,$(subst ../,,$(basename $(1)))).o
 OBJECTS := $(foreach f,$(JUCE_CPP) $(JUCE_C) $(BASE_CPP) $(APP_CPP) $(CORE_SOURCES) $(DRIVER_CPP),$(call obj_of,$(f)))
 
 .PHONY: all
-all: $(OUT)/melodee
+all: $(OUT)/melodee $(OUT)/realtime-helper
+
+# The tool's privileged helper (src/boot/heal.c), as the shipped tool's (Makefile): staged for Schwung's heal, which
+# installs it as bin/heal; it gives the audio thread of bin/melodee-move beside it Move's own priority.
+$(OUT)/realtime-helper: src/boot/heal.c
+	@mkdir -p $(@D)
+	$(CC) -O2 -Wall -Wextra -Werror $< -o $@
+# A stand-in for Schwung's schwung-tts (tests/fake_tts), for the simulated Move's screen reader check.
+$(OUT)/fake-tts: tests/fake_tts/fake-tts.cpp src/move/schwung_tts.h
+	@mkdir -p $(@D)
+	$(CXX) -std=c++17 -O2 -Isrc -Wall -Wextra -Werror $< -o $@ -lrt
 
 $(OUT)/melodee: $(OBJECTS)
 	$(CXX) $(LDFLAGS) $(OBJECTS) $(LDLIBS) -o $@

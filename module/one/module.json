@@ -1,0 +1,9 @@
+{
+    "id": "melodee-one",
+    "name": "Melodee (one)",
+    "version": "0.7.0-one",
+    "description": "melodee-sample's Melodee on the Move (One Melodee, before the switch): try it beside the shipped Melodee",
+    "author": "Kerem Kilic (Ellic Studio)",
+    "component_type": "tool",
+    "standalone": true
+}

@@ -15,7 +15,10 @@
 # --remove takes the tool and its boot target out again, and gives
 # power-on back to Schwung if it was Melodee's.
 #
-#   tools/install-schwung-tool.sh [HOST] [--previews DIR] [--remove]
+# --one puts One Melodee (tools/bundle-one.sh: melodee-sample's app on the Move's drivers) in its own tool folder,
+# melodee-one, beside the shipped Melodee and without a boot target; with --remove it takes that one out.
+#
+#   tools/install-schwung-tool.sh [HOST] [--previews DIR] [--one] [--remove]
 set -eu
 # macOS tar would add AppleDouble ._ files for extended attributes.
 export COPYFILE_DISABLE=1
@@ -23,13 +26,28 @@ cd "$(dirname "$0")/.."
 HOST=move.local
 PREVIEWS=""
 REMOVE=0
+ONE=0
 while [ $# -gt 0 ]; do
     case "$1" in
     --previews) PREVIEWS=$2; shift 2 ;;
     --remove) REMOVE=1; shift ;;
+    --one) ONE=1; shift ;;
     *) HOST=$1; shift ;;
     esac
 done
+if [ "$ONE" = 1 ]; then
+    ONE_REMOTE=/data/UserData/schwung/modules/tools/melodee-one
+    if [ "$REMOVE" = 1 ]; then
+        ssh "root@$HOST" "rm -rf $ONE_REMOTE"
+        echo "Removed $ONE_REMOTE (its data stays in /data/UserData/melodee-one)."
+        exit 0
+    fi
+    [ -x dist/schwung-tool/melodee-one/standalone ] || { echo "Build it first: tools/build-one.sh" >&2; exit 1; }
+    ssh "root@$HOST" "[ -d /data/UserData/schwung/modules/tools ] || { echo 'Schwung is not installed on this Move.' >&2; exit 1; }; mkdir -p $ONE_REMOTE"
+    tar -C dist/schwung-tool/melodee-one -cf - . | ssh "root@$HOST" "tar -C $ONE_REMOTE -xf - && chown -R ableton:users $ONE_REMOTE"
+    echo "Installed $ONE_REMOTE. Open Schwung's Tools menu (Shift + Volume + Step 13): Melodee (one)."
+    exit 0
+fi
 REMOTE=/data/UserData/schwung/modules/tools/melodee-move
 TARGETS=/data/UserData/boot-targets
 TARGET=$TARGETS/melodee-move

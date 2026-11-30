@@ -1,0 +1,28 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
+# One Melodee (docs/ONE_MELODEE.md): melodee-sample's app on the Move's drivers (build/one/melodee, tools/bundle-one.sh),
+# as a Schwung standalone tool of its own beside the shipped Melodee (module/standalone), until phase 5 makes it the
+# shipped one. Schwung's Tools menu runs this after stopping Move and starts Move again when it exits: Power, then
+# Leave Melodee. It runs as the `ableton` user; its data is /data/UserData/melodee-one, apart from the shipped
+# Melodee's.
+HERE=$(cd "$(dirname "$0")" && pwd)
+LOG="$HERE/melodee-one.log"
+[ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 1000000 ] && mv "$LOG" "$LOG.old"
+
+# Realtime, as the shipped tool gets it (module/standalone): the helper (src/boot/heal.c) staged as bin/heal.new for
+# Schwung's schwung-heal, which installs it as bin/heal, root's and setuid; it serves bin/melodee-move beside it only.
+HEAL=/data/UserData/schwung/bin/schwung-heal
+HELPER="$HERE/bin/realtime-helper"
+if [ -f "$HELPER" ] && [ -x "$HEAL" ] && ! { [ -u "$HERE/bin/heal" ] &&
+    [ "$(stat -c %u "$HERE/bin/heal" 2> /dev/null)" = 0 ] && cmp -s "$HELPER" "$HERE/bin/heal"; }; then
+    rm -f "$HERE/bin/heal.new"
+    cp "$HELPER" "$HERE/bin/heal.new" && "$HEAL" >> "$LOG" 2>&1
+    echo "standalone: $(date '+%F %T') staged the realtime helper for schwung-heal ($?)" >> "$LOG"
+fi
+
+# The control channel's folder, private to this user (sample-base's runtime refuses any other): `--ctl` there.
+RUN="$HERE/run"
+mkdir -p "$RUN" && chmod 700 "$RUN"
+export LD_LIBRARY_PATH="$HERE/lib"
+export FONTCONFIG_FILE="$HERE/lib/fonts.conf"
+exec "$HERE/bin/melodee-move" --runtime-dir "$RUN" >> "$LOG" 2>&1
