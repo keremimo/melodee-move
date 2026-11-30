@@ -12,6 +12,7 @@
 // talks to a running Melodee.
 #include "drivers/move_card.h"
 #include "hooks/carry_over.h"
+#include <sys/stat.h>
 #include <unistd.h>
 #include <cstdio>
 #include <cstdlib>
@@ -31,12 +32,26 @@ bool control_command() {
     return false;
 }
 
+// Run as root (over SSH): what this made goes to the owner of the folder the card is in (the Move's `ableton`), so
+// Melodee started by Schwung as that user can write its card.
+void give_to_parent_owner(const std::filesystem::path& path) {
+    if (geteuid() != 0) return;
+    struct stat owner {};
+    if (stat(path.parent_path().c_str(), &owner) != 0 || owner.st_uid == 0) return;
+    if (lchown(path.c_str(), owner.st_uid, owner.st_gid) != 0) return;
+    std::error_code e;
+    if (std::filesystem::is_directory(path, e))
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(path, e))
+            if (lchown(entry.path().c_str(), owner.st_uid, owner.st_gid) != 0) continue;
+}
+
 const bool set = [] {
+    if (control_command()) return true; // only talks to a running Melodee: nothing made, nothing carried
     const std::string card = move_card::folder();
     std::error_code e;
+    const bool made = !std::filesystem::exists(card, e);
     std::filesystem::create_directories(card, e);
     if (const char* given = std::getenv("SAMPLE_BASE_STORAGE"); !given || !*given) setenv("SAMPLE_BASE_STORAGE", card.c_str(), 1);
-    if (control_command()) return true;
     const char* old = std::getenv("MELODEE_OLD_HOME");
     const auto report = carry::carry_over(old && *old ? old : move_card::old_home, card, move_card::modules());
     if (report.done) {
@@ -50,7 +65,8 @@ const bool set = [] {
     if (!std::filesystem::exists(settings, e)) {
         std::filesystem::create_directories(settings.parent_path(), e);
         std::ofstream(settings) << "midi_port=1\n";
-    }
+        give_to_parent_owner(made ? std::filesystem::path(card) : settings.parent_path());
+    } else if (made) give_to_parent_owner(card);
     return true;
 }();
 

@@ -7,8 +7,8 @@
 # to itself and realtime priority, and Ableton's app is started again
 # however it ends: Shift + Back, Ctrl-C, the SSH connection dropping, or a
 # crash. Nothing is installed or changed; a reboot is stock Move, always.
-# Files Schwung's modules write while Melodee plays them are given back to
-# the Move's user on the way out.
+# Files Schwung's modules write while Melodee plays them, and Melodee's own
+# card, are given back to the Move's user on the way out.
 # Arguments go to melodee-move.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -35,6 +35,10 @@ give_back() {
     # Never a setuid helper (Schwung's schwung-heal is one): chown would
     # strip its setuid bit.
     [ -d "$SCHWUNG" ] && find "$SCHWUNG" -newer "$STARTED" -user root ! -perm -4000 -exec chown "$owner" {} \; 2>/dev/null
+    # Melodee's own files, made here as root: its card (src/drivers/move_card.h, MELODEE_CARD for another), so
+    # Melodee started by Schwung as that user can write them again.
+    CARD=${MELODEE_CARD:-/data/UserData/melodee-card}
+    [ -d "$CARD" ] && find "$CARD" -user root -exec chown "$owner" {} \; 2>/dev/null
     rm -f "$STARTED"
 }
 restore() {
