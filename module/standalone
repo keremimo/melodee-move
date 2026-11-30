@@ -1,20 +1,17 @@
 #!/bin/sh
 # SPDX-License-Identifier: AGPL-3.0-only
-# Schwung's Tools menu runs this after stopping Move (launch-standalone.sh),
-# and starts Move again when it exits: Shift + Back on the Move. It runs as
-# the `ableton` user, which Ableton's firmware does not let take realtime
-# priority itself.
+# Schwung's Tools menu runs this after stopping Move, and starts Move again when it exits (Power, then Leave Melodee),
+# as does power-on's entry (boot-entry.sh). It runs as the `ableton` user, which Ableton's firmware does not let take
+# realtime priority itself. Melodee is melodee-sample's app on the Move's drivers (docs/ONE_MELODEE.md); its data is
+# its own folder in /data/UserData (src/drivers/system_services.cpp).
 HERE=$(cd "$(dirname "$0")" && pwd)
 LOG="$HERE/melodee-move.log"
 [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 1000000 ] && mv "$LOG" "$LOG.old"
 
-# Realtime: Melodee's own helper (src/boot/heal.c), installed the way Schwung
-# lets a standalone tool have one (its docs/MODULES.md, "a privileged helper
-# of their own"): staged as bin/heal.new, which Schwung's schwung-heal
-# installs as bin/heal, root-owned and setuid. melodee-move then asks it for
-# SCHED_FIFO on its audio thread. Staged again whenever bin/heal is not that
-# helper, root's and setuid: the first start, an update, or an install that
-# gave the folder back to ableton.
+# Realtime: Melodee's own helper (src/boot/heal.c), installed the way Schwung lets a standalone tool have one (its
+# docs/MODULES.md, "a privileged helper of their own"): staged as bin/heal.new, which Schwung's schwung-heal installs
+# as bin/heal, root-owned and setuid; it serves bin/melodee-move beside it only. Staged again whenever bin/heal is not
+# that helper, root's and setuid: the first start, an update, or an install that gave the folder back to ableton.
 HEAL=/data/UserData/schwung/bin/schwung-heal
 HELPER="$HERE/bin/realtime-helper"
 if [ -f "$HELPER" ] && [ -x "$HEAL" ] && ! { [ -u "$HERE/bin/heal" ] &&
@@ -24,8 +21,9 @@ if [ -f "$HELPER" ] && [ -x "$HEAL" ] && ! { [ -u "$HERE/bin/heal" ] &&
     echo "standalone: $(date '+%F %T') staged the realtime helper for schwung-heal ($?)" >> "$LOG"
 fi
 
-set --
-[ -d "$HERE/previews" ] && set -- --previews "$HERE/previews"
+# The control channel's folder, private to this user (sample-base's runtime refuses any other): `--ctl` there.
+RUN="$HERE/run"
+mkdir -p "$RUN" && chmod 700 "$RUN"
 export LD_LIBRARY_PATH="$HERE/lib"
 export FONTCONFIG_FILE="$HERE/lib/fonts.conf"
-exec "$HERE/bin/melodee-move" --backend spi "$@" >> "$LOG" 2>&1
+exec "$HERE/bin/melodee-move" --runtime-dir "$RUN" >> "$LOG" 2>&1

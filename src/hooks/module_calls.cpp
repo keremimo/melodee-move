@@ -37,13 +37,13 @@ bool ModuleCalls::direct_begin() {
 }
 void ModuleCalls::direct_end() { direct.store(false); }
 
-void ModuleCalls::apply(app::LoadedModule& module, const Set& set) {
+void ModuleCalls::apply(schwung::LoadedModule& module, const Set& set) {
     auto call = module.api ? module.api->set_param : module.fx_api ? module.fx_api->set_param : nullptr;
     if (call) call(module.instance, set.key, set.long_value ? long_value.data() : set.value);
     if (set.long_value) long_state.store(0, std::memory_order_release);
 }
 
-void ModuleCalls::answer(app::LoadedModule& module) {
+void ModuleCalls::answer(schwung::LoadedModule& module) {
     int expected = 1;
     if (!read_state.compare_exchange_strong(expected, 2, std::memory_order_acq_rel)) return;
     auto call = module.api ? module.api->get_param : module.fx_api ? module.fx_api->get_param : nullptr;
@@ -66,7 +66,7 @@ void ModuleCalls::answer(app::LoadedModule& module) {
     read_state.store(3, std::memory_order_release);
 }
 
-bool ModuleCalls::begin(app::LoadedModule& module) {
+bool ModuleCalls::begin(schwung::LoadedModule& module) {
     in_block.store(true);
     if (direct.load()) { in_block.store(false); return false; }
     Set set;
@@ -85,7 +85,7 @@ bool ModuleCalls::pending() const {
     return !sets.empty() || read_state.load(std::memory_order_acquire) == 1;
 }
 
-bool ModuleCalls::set(app::LoadedModule& module, const std::string& key, const std::string& value) {
+bool ModuleCalls::set(schwung::LoadedModule& module, const std::string& key, const std::string& value) {
     std::lock_guard<std::mutex> one(producers);
     Set made;
     copy_into(made.key, key_size, key);
@@ -115,7 +115,7 @@ bool ModuleCalls::set(app::LoadedModule& module, const std::string& key, const s
     return true;
 }
 
-std::vector<std::optional<std::string>> ModuleCalls::get(app::LoadedModule& module, const std::vector<std::string>& keys,
+std::vector<std::optional<std::string>> ModuleCalls::get(schwung::LoadedModule& module, const std::vector<std::string>& keys,
                                                          std::chrono::milliseconds wait) {
     std::vector<std::optional<std::string>> out;
     out.reserve(keys.size());

@@ -11,7 +11,7 @@
 // app (its App::audio_event()); the MIDI thread still gets it and does the rest (melodee-sample's
 // melodee/move/direct_pads.cpp).
 #include "drivers/audio.h"
-#include "app/module_host.h"
+#include "schwung/module_host.h"
 #include "drivers/link.h"
 #include "hooks/voice.h"
 #include "move/memory.h"
@@ -189,7 +189,7 @@ void AudioDevice::run(std::atomic<bool>& running, std::atomic<bool>& failed, Aud
         // Render, and send it with the next exchange. The input also where a Schwung module reads it (its mapped
         // page: an effect or a synth that takes the line in or the microphone), before any module renders.
         move::spi::read_audio_in(page, input);
-        app::module_input(input);
+        schwung::module_input(input);
         output.fill(0);
         render(context, input, output);
         if (faded < fade_in_blocks) {

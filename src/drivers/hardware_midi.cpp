@@ -252,9 +252,9 @@ std::string HardwareMidi::json() const {
     unsigned pads = 0, steps = 0;
     for (unsigned n = 0; n < move_surface::pads; ++n) pads += surface.lights.pad_wanted(n) != 0;
     for (unsigned n = 0; n < move_surface::steps; ++n) steps += surface.lights.step_wanted(n) != 0;
-    char play[8];
+    char play[12];
     const uint32_t asked = surface.cc_seen[move_surface::button_cc(move_surface::Button::Play)];
-    std::snprintf(play, sizeof play, "%06x", asked == MoveLights::unset ? 0u : asked);
+    std::snprintf(play, sizeof play, "%06x", asked == MoveLights::unset ? 0u : asked & 0xffffffu);
     const auto& link = move_link::Link::get();
     out += "],\"move_lights\":{\"own\":" + std::string(surface.own_lights ? "true" : "false") + ",\"leds_sent\":" +
            std::to_string(link.leds_sent.load()) + ",\"pads_lit\":" + std::to_string(pads) + ",\"steps_lit\":" +

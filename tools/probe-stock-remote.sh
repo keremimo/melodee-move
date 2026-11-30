@@ -162,7 +162,7 @@ if ps w 2>/dev/null | grep -qE '[j]ackd' && have jack_lsp; then
 fi
 
 section "Network: addresses, listening ports, the USB network"
-# Melodee's web page takes 8080 (src/web/web_page.h): what else listens, and
+# Melodee's web page takes 8080 when Ableton's Move Manager holds 80 (melodee-sample's web/web_app.h): what else listens, and
 # the addresses a browser reaches the Move at, on the USB cable and Wi-Fi.
 show "ip -4 addr 2>/dev/null || ifconfig 2>/dev/null"
 show "netstat -tlnp 2>/dev/null || netstat -tln 2>/dev/null || cat /proc/net/tcp"

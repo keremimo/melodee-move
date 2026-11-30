@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Kerem Kilic (Ellic Studio)
 #pragma once
-#include "app/module_host.h"
+#include "schwung/module_host.h"
 #include "move/queues.h"
 #include <array>
 #include <atomic>
@@ -29,24 +29,24 @@ public:
 
     // Any thread but the audio thread. A value too long for a slot (a whole state) goes through a buffer of its own,
     // in its place among the others; a second such waits for the first to be set, 100 ms at most (false then).
-    bool set(app::LoadedModule& module, const std::string& key, const std::string& value);
+    bool set(schwung::LoadedModule& module, const std::string& key, const std::string& value);
     // Any thread but the audio thread: each key's answer, by the next block (`wait` at most for each block's worth),
     // or asked here while no block runs. An answer missing (no answer in time): nullopt; "" the module said nothing.
-    std::vector<std::optional<std::string>> get(app::LoadedModule& module, const std::vector<std::string>& keys, std::chrono::milliseconds wait);
-    std::optional<std::string> get(app::LoadedModule& module, const std::string& key, std::chrono::milliseconds wait) {
+    std::vector<std::optional<std::string>> get(schwung::LoadedModule& module, const std::vector<std::string>& keys, std::chrono::milliseconds wait);
+    std::optional<std::string> get(schwung::LoadedModule& module, const std::string& key, std::chrono::milliseconds wait) {
         return get(module, std::vector<std::string> {key}, wait)[0];
     }
     bool pending() const; // a value or a read waits for the audio thread (its next block should run)
 
     // Audio thread, around each block's calls into the module. begin() false: a caller holds the module now (the
     // block leaves it out); end() only after a begin() that said true.
-    bool begin(app::LoadedModule& module);
+    bool begin(schwung::LoadedModule& module);
     void end();
 
 private:
     struct Set { char key[key_size] {}; char value[value_size] {}; bool long_value = false; };
-    void apply(app::LoadedModule& module, const Set& set);
-    void answer(app::LoadedModule& module);
+    void apply(schwung::LoadedModule& module, const Set& set);
+    void answer(schwung::LoadedModule& module);
     bool rendering() const; // a block ran in the last 50 ms
     bool direct_begin();    // the caller holds the module (no block runs meanwhile); false: blocks run, queue instead
     void direct_end();

@@ -11,12 +11,12 @@ engine here as under Schwung.
 
 Schwung's shared JavaScript (MIT) is the release the Move runs (v1.9.4), for
 the tests only: a module's pages are driven by Schwung's own page controller
-(src/app/schwung_pages.h), which on the Move is imported from the Schwung
+(src/schwung/schwung_pages.h), which on the Move is imported from the Schwung
 installed there and is never shipped or committed here.
 
-Rubik (SIL OFL 1.1) is the face of Melodee's web page, pinned to the
-google/fonts revision melodee-sample embeds; the page carries it
-(tools/web_bundle.py)."""
+Rubik (SIL OFL 1.1) is one of Melodee's faces, pinned to the google/fonts
+revision melodee-sample embeds; the binary carries it (melodee-sample's
+ui/font_data.cpp, .incbin from build/deps/rubik)."""
 from pathlib import Path
 import hashlib
 import json

@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Kerem Kilic (Ellic Studio)
 #include "drivers/system_services.h"
+#include "drivers/move_card.h"
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 
 namespace {
-
-// Melodee's folder on the Move, apart from melodee-move's own app's data while both are there (docs/ONE_MELODEE.md).
-constexpr const char* move_card = "/data/UserData/melodee-one";
 
 std::string quoted(const std::string& s) {
     std::string out = "\"";
@@ -29,9 +27,8 @@ void SystemServices::poll() {}
 
 std::vector<StorageVolume> SystemServices::volumes() {
     // The Move has no card: Melodee's folder in the Move's user data stands in for one, made if it is not there
-    // (MELODEE_CARD elsewhere: the simulated Move's runs). It is the only storage the app sees.
-    const char* forced = std::getenv("MELODEE_CARD");
-    const std::string path = forced && *forced ? forced : move_card;
+    // (drivers/move_card.h; MELODEE_CARD elsewhere: the simulated Move's runs). It is the only storage the app sees.
+    const std::string path = move_card::folder();
     std::error_code e;
     std::filesystem::create_directories(path, e);
     StorageVolume v;

@@ -42,16 +42,16 @@ restore() {
     pidof MoveLauncher >/dev/null 2>&1 || /etc/init.d/move start
 }
 
-spike=""
+melodee=""
 # Hang-up, Ctrl-C and TERM are passed to melodee-move, which turns the
 # lights off and blanks the screen; one still running 5 seconds later is
 # stuck, and is killed. The EXIT trap brings Ableton's app back.
-stop_spike() {
-    [ -n "$spike" ] || return 0
-    kill -TERM "$spike" 2>/dev/null || return 0
-    (sleep 5; kill -KILL "$spike" 2>/dev/null) &
+stop_melodee() {
+    [ -n "$melodee" ] || return 0
+    kill -TERM "$melodee" 2>/dev/null || return 0
+    (sleep 5; kill -KILL "$melodee" 2>/dev/null) &
 }
-trap stop_spike HUP INT TERM
+trap stop_melodee HUP INT TERM
 trap restore EXIT
 
 echo "Stopping Ableton's app (it comes back when melodee-move ends)..."
@@ -68,12 +68,14 @@ if [ -n "$(holders)" ]; then
     exit 1
 fi
 
-# In the background, so a signal reaches this script at once.
-"$HERE/melodee-move" --backend spi "$@" &
-spike=$!
+# In the background, so a signal reaches this script at once. Its control channel in run/ beside it (sample-base's
+# runtime takes only a folder private to the user it runs as): `melodee-move --runtime-dir DIR/run --ctl status`.
+mkdir -p "$HERE/run" && chmod 700 "$HERE/run"
+"$HERE/melodee-move" --runtime-dir "$HERE/run" "$@" &
+melodee=$!
 status=0
-while kill -0 "$spike" 2>/dev/null; do
-    wait "$spike"
+while kill -0 "$melodee" 2>/dev/null; do
+    wait "$melodee"
     status=$?
 done
 exit "$status"

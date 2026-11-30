@@ -3,11 +3,11 @@
 // Schwung's modules as a plug-in kind of melodee-sample's rack (its plugin/plugin_kinds.h), registered before the app
 // starts: the sound generators and audio effects of the Move's Schwung install (/data/UserData/schwung/modules, or
 // $MELODEE_SCHWUNG_MODULES), listed on the PLUG-INS picker's top as two folders, each opened through melodee-move's
-// module host (src/app/module_host.*: Schwung's v2 API, as its Signal Chain loads one) and played as any plug-in:
+// module host (src/schwung/module_host.*: Schwung's v2 API, as its Signal Chain loads one) and played as any plug-in:
 // a PLUGIN track's instrument or an effect in a chain.
 //
 // What the Move's current app gives a module, through melodee-sample's device-neutral seams:
-//   - its own pages, as Schwung's own screen code draws them (src/app/schwung_pages.*: its parameter pages, levels,
+//   - its own pages, as Schwung's own screen code draws them (src/schwung/schwung_pages.*: its parameter pages, levels,
 //     knobs and visible_if, its menu, presets, selectors, drawn canvas pages, My Presets, run in QuickJS from the
 //     Move's Schwung install): the plug-in's own screen (melodee-sample plugin/screen_source.h) at the Move's
 //     128 x 64, Stage's PANEL or an effect's full page; the jog, click, Back (up a layer, then out) and the knobs
@@ -31,8 +31,8 @@
 // takes the next finished block. Everything else reaches it through hooks/module_calls.h (queued values, reads
 // answered by the next block); the rack's screen thread runs its pages; the rack destroys it off the audio thread.
 // The audio input a module reads (its mapped page) is put there by the SPI cycle (drivers/audio.cpp, module_input()).
-#include "app/module_host.h"
-#include "app/schwung_pages.h"
+#include "schwung/module_host.h"
+#include "schwung/schwung_pages.h"
 #include "drivers/link.h"
 #include "hooks/module_calls.h"
 #include "hooks/voice.h"
@@ -78,7 +78,7 @@ std::string modules_root() {
 std::string swappable_modules(bool instrument) {
     auto declared = [](const juce::var& value) { return value.isVoid() || value.isUndefined() ? juce::String() : value.toString(); };
     juce::Array<juce::var> list;
-    for (const auto& info : app::scan_modules(modules_root(), instrument ? "sound_generators" : "audio_fx")) {
+    for (const auto& info : schwung::scan_modules(modules_root(), instrument ? "sound_generators" : "audio_fx")) {
         if (info.api != 2) continue;
         const auto manifest = juce::JSON::parse(juce::String::fromUTF8(info.manifest.c_str()));
         auto type = manifest["component_type"];
@@ -95,13 +95,13 @@ std::string swappable_modules(bool instrument) {
 }
 
 // The module whose folder is `path` (a sound generator or an audio effect), from Schwung's own scan of its folder.
-bool find_module(const std::string& path, app::ModuleInfo& out, bool& instrument) {
+bool find_module(const std::string& path, schwung::ModuleInfo& out, bool& instrument) {
     std::error_code e;
     if (!fs::is_regular_file(fs::path(path) / "module.json", e)) return false;
     const fs::path folder = fs::path(path).parent_path();
     const std::string kind = folder.filename().string();
     if (kind != "sound_generators" && kind != "audio_fx") return false;
-    for (auto& info : app::scan_modules(folder.parent_path().string(), kind)) {
+    for (auto& info : schwung::scan_modules(folder.parent_path().string(), kind)) {
         if (!fs::equivalent(info.dir.empty() ? fs::path(info.dsp).parent_path() : fs::path(info.dir), path, e)) continue;
         out = std::move(info);
         instrument = kind == "sound_generators";
@@ -151,11 +151,11 @@ int send_module_midi(const uint8_t* packets, int length) {
 // ScreenSource, so its pages are its own screen.
 class SchwungModule final : public juce::AudioPluginInstance, public melodee::ScreenSource {
 public:
-    SchwungModule(std::unique_ptr<app::LoadedModule> loaded, bool is_instrument)
+    SchwungModule(std::unique_ptr<schwung::LoadedModule> loaded, bool is_instrument)
         : AudioPluginInstance(is_instrument ? BusesProperties().withOutput("Out", juce::AudioChannelSet::stereo())
                                             : BusesProperties().withInput("In", juce::AudioChannelSet::stereo()).withOutput("Out", juce::AudioChannelSet::stereo())),
           module(std::move(loaded)), instrument(is_instrument), source(is_instrument && module->source),
-          pages_possible(!app::SchwungPages::shared_folder().empty()) {
+          pages_possible(!schwung::SchwungPages::shared_folder().empty()) {
         // Its values as hosted parameters: the knobs on its box in the Device View first (Schwung's chain editor),
         // then the rest in the module's order; a selector (set first, from its list) and an action are not values.
         std::vector<size_t> order;
@@ -281,7 +281,7 @@ public:
         }
         for (int selectors = 1; selectors >= 0; --selectors)
             for (const auto& [key, value] : values) {
-                const app::ModuleParam* p = module->param(key);
+                const schwung::ModuleParam* p = module->param(key);
                 if (!p || p->selector != bool(selectors)) continue;
                 if (Parameter* own = hosted(key)) own->set_text(value);
                 else calls.set(*module, key, value);
@@ -301,13 +301,13 @@ public:
     // 128-frame blocks of the module (an instrument's handed out as the engine asks for them), or the effect over the
     // frames given.
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override {
-        app::module_audio_thread();
+        schwung::module_audio_thread();
         plays_modules = true;
         if (auto* head = getPlayHead())
             if (auto at = head->getPosition()) {
-                if (auto bpm = at->getBpm()) app::set_module_tempo(float(*bpm));
+                if (auto bpm = at->getBpm()) schwung::set_module_tempo(float(*bpm));
                 const auto signature = at->getTimeSignature().orFallback(juce::AudioPlayHead::TimeSignature {});
-                app::set_module_transport(at->getIsPlaying(), at->getPpqPosition().orFallback(0.0), unsigned(std::max(1, signature.numerator)),
+                schwung::set_module_transport(at->getIsPlaying(), at->getPpqPosition().orFallback(0.0), unsigned(std::max(1, signature.numerator)),
                                           unsigned(std::max(1, signature.denominator)));
             }
         if (source) { play_ahead(buffer, midi); return; }
@@ -355,8 +355,8 @@ public:
     // ------------------------------------------------ its own screen: Schwung's pages
     bool hasScreen() const override { return pages_possible; }
     void screenSize(uint32_t, uint32_t& width, uint32_t& height) const override {
-        width = app::SchwungDisplay::width;
-        height = app::SchwungDisplay::height;
+        width = schwung::SchwungDisplay::width;
+        height = schwung::SchwungDisplay::height;
     }
     // A frame: Schwung's ticks since the last, then its screen, all of it. Shown anew (another page was in view
     // since), Schwung's pages start over, as its host makes a new controller on every entry.
@@ -378,9 +378,9 @@ public:
         note_left();
         publish();
         const auto& lit = pages->screen().pixels;
-        for (uint32_t y = 0; y < frame.height && y < uint32_t(app::SchwungDisplay::height); ++y)
-            for (uint32_t x = 0; x < frame.width && x < uint32_t(app::SchwungDisplay::width); ++x) {
-                const uint32_t colour = lit[size_t(y) * app::SchwungDisplay::width + x] ? 0xffffffu : 0u;
+        for (uint32_t y = 0; y < frame.height && y < uint32_t(schwung::SchwungDisplay::height); ++y)
+            for (uint32_t x = 0; x < frame.width && x < uint32_t(schwung::SchwungDisplay::width); ++x) {
+                const uint32_t colour = lit[size_t(y) * schwung::SchwungDisplay::width + x] ? 0xffffffu : 0u;
                 uint32_t& to = frame.pixels[size_t(y) * frame.stride + x];
                 if (to != colour) { to = colour; changed = true; }
             }
@@ -496,7 +496,7 @@ private:
     // A module parameter as a 0..1 one: its value worked out as ModuleParam does, its text what set_param() takes.
     class Parameter final : public AudioPluginInstance::HostedParameter {
     public:
-        Parameter(SchwungModule& owner, size_t n) : owner(owner), index(n) { value.store(float(param().fraction()), std::memory_order_relaxed); }
+        Parameter(SchwungModule& owner, size_t n) : index(n), owner(owner) { value.store(float(param().fraction()), std::memory_order_relaxed); }
         float getValue() const override { return value.load(std::memory_order_relaxed); }
         void setValue(float v) override {
             value.store(std::clamp(v, 0.0f, 1.0f), std::memory_order_relaxed);
@@ -510,11 +510,11 @@ private:
         }
         juce::String getLabel() const override { return juce::String::fromUTF8(param().unit.c_str()); }
         juce::String getParameterID() const override { return juce::String::fromUTF8(param().key.c_str()); }
-        bool isDiscrete() const override { return param().kind != app::ModuleParam::Kind::Float; }
+        bool isDiscrete() const override { return param().kind != schwung::ModuleParam::Kind::Float; }
         int getNumSteps() const override {
             const auto& p = param();
-            if (p.kind == app::ModuleParam::Kind::Enum) return std::max(2, int(p.options.size()));
-            if (p.kind == app::ModuleParam::Kind::Int) return std::max(2, int(p.max - p.min) + 1);
+            if (p.kind == schwung::ModuleParam::Kind::Enum) return std::max(2, int(p.options.size()));
+            if (p.kind == schwung::ModuleParam::Kind::Int) return std::max(2, int(p.max - p.min) + 1);
             return AudioProcessorParameter::getDefaultNumParameterSteps();
         }
         juce::String getText(float v, int length) const override { return juce::String::fromUTF8(at(v).shown().c_str()).substring(0, length); }
@@ -524,12 +524,12 @@ private:
         void text_into(char* out, size_t size) const {
             const auto& p = param();
             const double v = getValue();
-            if (p.kind == app::ModuleParam::Kind::Enum) {
+            if (p.kind == schwung::ModuleParam::Kind::Enum) {
                 const size_t count = std::max<size_t>(p.options.size(), 1);
                 const size_t n = size_t(std::clamp<long>(std::lround(v * double(count - 1)), 0, long(count) - 1));
                 if (p.options_as_string && n < p.options.size()) std::snprintf(out, size, "%s", p.options[n].c_str());
                 else std::snprintf(out, size, "%zu", n);
-            } else if (p.kind == app::ModuleParam::Kind::Int) {
+            } else if (p.kind == schwung::ModuleParam::Kind::Int) {
                 std::snprintf(out, size, "%ld", std::lround(p.min + v * (p.max - p.min)));
             } else {
                 std::snprintf(out, size, "%.6g", p.min + v * (p.max - p.min));
@@ -542,18 +542,18 @@ private:
         const size_t index;
 
     private:
-        const app::ModuleParam& param() const { return owner.module->params[index]; }
+        const schwung::ModuleParam& param() const { return owner.module->params[index]; }
         float fraction_of(const std::string& text) const {
             auto p = param();
             p.take(text);
             return float(p.fraction());
         }
-        app::ModuleParam at(float v) const { // the parameter at `v` (0..1) of its range
+        schwung::ModuleParam at(float v) const { // the parameter at `v` (0..1) of its range
             auto p = param();
-            if (p.kind == app::ModuleParam::Kind::Enum) p.value = std::round(v * std::max<double>(0, double(p.options.size()) - 1));
+            if (p.kind == schwung::ModuleParam::Kind::Enum) p.value = std::round(v * std::max<double>(0, double(p.options.size()) - 1));
             else {
                 p.value = p.min + double(v) * (p.max - p.min);
-                if (p.kind == app::ModuleParam::Kind::Int) p.value = std::round(p.value);
+                if (p.kind == schwung::ModuleParam::Kind::Int) p.value = std::round(p.value);
             }
             return p;
         }
@@ -579,7 +579,7 @@ private:
     // the audio thread, each with the values and reads waiting, and the notes the audio thread passed on.
     void render_ahead() {
         move::prefault_stack();
-        app::module_audio_thread();
+        schwung::module_audio_thread();
         plays_modules = true;
         pthread_setname_np(pthread_self(), "melodee-source");
         while (!stopping.load(std::memory_order_relaxed)) {
@@ -703,7 +703,7 @@ private:
     bool ready() {
         if (pages) return true;
         if (!pages_possible || pages_failed) return false;
-        app::CanvasPage::Host host;
+        schwung::CanvasPage::Host host;
         host.read = [this](const std::string& key) -> std::optional<std::string> {
             auto answer = calls.get(*module, key, std::chrono::milliseconds(20));
             if (answer && answer->empty() && (key == "ui_hierarchy" || key == "chain_params")) {
@@ -721,7 +721,7 @@ private:
             if (key == module->preset_param) { module->preset = std::atoi(value.c_str()); stale = true; }
             if (key == "state") stale = true; // a user preset loaded: every value read again
         };
-        app::SchwungPages::Hooks hooks;
+        schwung::SchwungPages::Hooks hooks;
         hooks.slot = 1;
         hooks.component = instrument ? "synth" : "fx1";
         hooks.module_id = module->info().id;
@@ -753,7 +753,7 @@ private:
         hooks.page_states = kept_pages;
         hooks.preset_record = kept_record;
         std::string why;
-        pages = app::SchwungPages::load(std::move(host), std::move(hooks), why);
+        pages = schwung::SchwungPages::load(std::move(host), std::move(hooks), why);
         if (!pages) {
             pages_failed = true;
             std::fprintf(stderr, "melodee-one: %s's pages by Schwung's code would not start: %s\n", module->info().id.c_str(), why.c_str());
@@ -763,7 +763,7 @@ private:
         return true;
     }
 
-    std::unique_ptr<app::LoadedModule> module;
+    std::unique_ptr<schwung::LoadedModule> module;
     hooks::ModuleCalls calls;
     const bool instrument;
     const bool source;         // a sound source rendered ahead on its own thread (render_ahead())
@@ -773,13 +773,13 @@ private:
     std::atomic<bool> dirty_any {false};
     // The screen thread's (and the rack's, for presets and state): one at a time.
     std::mutex busy;
-    std::unique_ptr<app::SchwungPages> pages;
+    std::unique_ptr<schwung::SchwungPages> pages;
     bool pages_failed = false, entered = false, stale = false, left_seen = false;
     std::atomic<bool> left {false};
     std::string kept_pages, kept_record; // its drawn pages' state and user preset record, as the project keeps them
     std::atomic<bool> shift {false}, redraw {true};
     Clock::time_point drawn_at {};
-    juce::Image image {juce::Image::ARGB, app::SchwungDisplay::width, app::SchwungDisplay::height, true};
+    juce::Image image {juce::Image::ARGB, schwung::SchwungDisplay::width, schwung::SchwungDisplay::height, true};
     std::map<int, std::string> preset_names; // as the module named each preset while on it (under `busy`)
     // What its pages show besides the screen (publish(), hooks.say, hooks.action), for any thread.
     mutable std::mutex shown_lock;
@@ -802,7 +802,7 @@ private:
 };
 
 bool describe(const std::string& path, melodee::PluginFile& out) {
-    app::ModuleInfo info;
+    schwung::ModuleInfo info;
     bool instrument = false;
     if (!find_module(path, info, instrument)) return false;
     out.name = info.name.empty() ? info.id : info.name;
@@ -816,10 +816,10 @@ bool describe(const std::string& path, melodee::PluginFile& out) {
 
 std::unique_ptr<juce::AudioPluginInstance> open(const melodee::PluginFile& file, double rate, int, std::string& why) {
     if (std::lround(rate) != 44100) { why = "Schwung modules play at 44.1 kHz"; return nullptr; }
-    app::ModuleInfo info;
+    schwung::ModuleInfo info;
     bool instrument = false;
     if (!find_module(file.path, info, instrument)) { why = "Not a Schwung module"; return nullptr; }
-    auto loaded = instrument ? app::LoadedModule::load(info, why) : app::LoadedModule::load_audio_fx(info, why);
+    auto loaded = instrument ? schwung::LoadedModule::load(info, why) : schwung::LoadedModule::load_audio_fx(info, why);
     if (!loaded) return nullptr;
     return std::make_unique<SchwungModule>(std::move(loaded), instrument);
 }
@@ -840,7 +840,7 @@ const bool registered = [] {
         return module ? module->report() : std::string();
     };
     melodee::register_plugin_kind(kind);
-    app::set_external_midi(send_module_midi);
+    schwung::set_external_midi(send_module_midi);
     return true;
 }();
 
