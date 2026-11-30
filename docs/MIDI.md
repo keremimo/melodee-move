@@ -1,5 +1,11 @@
 # Melodee on the Move: MIDI and sync
 
+> **Before the switch.** This page describes melodee-move's own app, which
+> the Move ran until 2026-11-30 (ONE_MELODEE.md, phase 5); the Move now runs
+> melodee-sample's app, whose own docs describe it. Kept for what it says of
+> the Move and of the earlier app's choices; `src/app` and `src/ui` paths
+> name code git history keeps.
+
 What MIDI the Move offers Melodee while Ableton's app is stopped and
 melodee-move holds `/dev/ablspi0.0`, and how Melodee's MIDI and sync
 (melodee-sample's `docs/MELODEE.md` › MIDI and sync, `docs/MIDI_TRACKS.md`,

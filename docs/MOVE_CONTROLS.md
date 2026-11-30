@@ -5,8 +5,11 @@ what Ableton made it do; Melodee's own jobs take the controls left free.**
 It is the rule melodee-sample follows for the MPC Sample's printed labels
 (its `docs/MELODEE_PARITY.md`), applied to the Move. This file is the map:
 one row a control or shortcut, what it does on the Move, what it does in
-Melodee, and where it stands. `src/app/bindings.*` holds the same map as a
-table, and `build/controls-tests` checks one against the other (below).
+Melodee, and where it stands. melodee-sample's Move layer
+(`src/melodee/move/bindings.cpp`, since the switch, ONE_MELODEE.md phase 5)
+holds the same map as a table, and its `--melodee-move-jobs` walk checks
+every job in it. Paths to `src/app` and `src/ui` below name melodee-move's
+app before the switch (git history keeps them).
 
 Source: Ableton's Move manual (<https://www.ableton.com/en/move/manual/>,
 chapters 2 and 5-17, its Control Reference and its controls figure,
@@ -611,8 +614,7 @@ long, double, used as a modifier) has tests of its own.
 
 ## Mockups
 
-`build/melodee-move --ui-mockups DIR` draws the screens this map moves or
-adds (`src/ui/mockups_controls.cpp`): `docs/ui/controls.png`; the
-sequencer's (`src/ui/mockups_sequencer.cpp`): `docs/ui/sequencer.png`; Song,
-its exports and PRINT (`src/ui/mockups_song.cpp`): `docs/ui/song.png`;
-sampling's (`src/ui/mockups_sampling.cpp`): `docs/ui/sampling.png`.
+The screens this map moved or added, as melodee-move's app before the switch
+drew them: `docs/ui/controls.png`, `docs/ui/sequencer.png`, `docs/ui/song.png`,
+`docs/ui/sampling.png`. The one app's own are melodee-sample's Move previews
+(its `./build.sh`, `build/melodee-move-preview`).

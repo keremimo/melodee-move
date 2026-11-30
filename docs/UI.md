@@ -1,5 +1,11 @@
 # Melodee on the Move: the interface
 
+> **Before the switch.** This page describes melodee-move's own app, which
+> the Move ran until 2026-11-30 (ONE_MELODEE.md, phase 5); the Move now runs
+> melodee-sample's app, whose own docs describe it. Kept for what it says of
+> the Move and of the earlier app's choices; `src/app` and `src/ui` paths
+> name code git history keeps.
+
 The design is **Rail**, chosen from three directions (Panel, Full Bleed,
 Rail) on 2026-11-20. The first scope is Melodee's sampler, Chop, and loading
 Schwung's modules as instruments and effects; then sixteen tracks,

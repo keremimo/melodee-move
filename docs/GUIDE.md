@@ -1,5 +1,11 @@
 # Melodee on the Move
 
+> **Before the switch.** This page describes melodee-move's own app, which
+> the Move ran until 2026-11-30 (ONE_MELODEE.md, phase 5); the Move now runs
+> melodee-sample's app, whose own docs describe it. Kept for what it says of
+> the Move and of the earlier app's choices; `src/app` and `src/ui` paths
+> name code git history keeps.
+
 Melodee, the groovebox by Kerem Kiliç (Ellic Studio), on the Ableton Move:
 its sampler and Chop on the 32 pads, sixteen tracks of kits, Schwung's synths,
 audio and MIDI, a sequencer, a mixer with sends and buses, Song and a Looper.

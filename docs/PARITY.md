@@ -1,5 +1,12 @@
 # Melodee on the Move: feature parity
 
+Since the switch (2026-11-30, [ONE_MELODEE.md](ONE_MELODEE.md), phase 5) the
+Move runs melodee-sample's app itself, so a row's feature is the MPC's own,
+on the Move's controls through melodee-sample's Move layer; the Move
+controls cells and MOVE_CONTROLS.md are that layer's map. The rows were
+written for melodee-move's own app before the switch; "The switch on a
+Move", at the end, is the pass over them on the one app.
+
 Every feature of Melodee on the MPC Sample (melodee-sample) as a row: where
 it stands on the Move, the Move controls that will carry it, and a box to
 tick. Each wave-2 session takes the rows of its area as its to-do list.
@@ -550,3 +557,81 @@ tempo) touches, and where each stands now.
 | **Undo, Shift + Undo** | undo, redo (20) | the same, every step named; held, the undo list | done | [ ] |
 | **Capture** | the last notes played into a clip (14.3) | Melodee's Recall of notes; Shift + Capture clears it | done | [ ] |
 | **Sample** ("Sampling") | Sampling mode (15.1) | Melodee's Sample Record (a pad records onto itself), Audio Recall on Shift + Sampling; an audio track's INPUT | done | [ ] |
+
+# The switch on a Move
+
+The one app (`./build.sh`, version 0.7.0) on Kerem's Move, 2026-11-30:
+Ableton's firmware, Schwung 1.9, over SSH as root (`tools/run-stock.sh`,
+the card a scratch folder, `/data/UserData/melodee-pass`; the Move's own
+app stopped for the run and started again after). "Melodee (new)" is in
+Schwung's Tools menu beside the installed Melodee 0.4.0
+(`tools/install-schwung-tool.sh --beside`), its card
+`/data/UserData/melodee-card`, not started yet: its first start carries the
+real data over.
+
+## Checked by script (`ctl move ...`, the status line, screen grabs)
+
+| What | Seen |
+| --- | --- |
+| The earlier Melodee's data carried over | 1 project, 9 files, 2 Schwung module states, 2 chops (onto copies in `Melodee/Samples/Chopped`); `/data/UserData/Melodee` unchanged |
+| The carried project opens | 85 BPM, its kits (track 3's 24 notes), Webstream and Melodee Modules on tracks 2 and 4 as the MOVE kind, both ready; Webstream's own page drawn by Schwung's code |
+| Timing | 5 late blocks in 144,700 (420 s), all in the first seconds (start, the project loading); none in six minutes after, playing or not; the render at most 8 % of a block; nothing dropped |
+| The Move's own lights | shown, the steps lit, pads lit by the kit |
+| The Move layer | Play, Shift + Step 5 Tempo, Back, Note/Session to the patterns, Row 2-3 select tracks, Shift + Step 13 Song, Shift + Step 1 the Set Overview, Shift + Step 2 Setup; no control without a job (`melodee_move_missing=0`) |
+| The screens | Stage (a kit's waveform, A01), Tempo, Session, a module's page, Song, the Set Overview, Setup at 128 x 64 (`.local/pass/*.png`, not committed) |
+| The web page | http://move.local:8080 (Ableton's Move Manager keeps port 80): the card, the carried project listed |
+| The screen reader | Schwung's sidecar found; Schwung's setting off, so nothing said |
+
+## For hands and ears (Kerem)
+
+1. Tools > **Melodee (new)**: the first start carries `/data/UserData/Melodee`
+   over to `/data/UserData/melodee-card`; read `Melodee/Carried over.txt`
+   there (the web page shows it).
+2. Pads on a kit track: the sound at once (the direct path counts in
+   `ctl status`'s `melodee_move_direct`; presses over the control channel do
+   not take that path). Pressure, velocity, 16 Pitches, Keys & Scale.
+3. The level: the carried project played quietly (output peak 0.002); the
+   earlier Melodee's main volume (`volume 1`) is not carried. Check the
+   Volume knob and the main level.
+4. The lights: the palette's look, Setup's pad fade; not done yet: the Set
+   Overview's pads, the browser's pulse, some knob rings, a brightness
+   setting.
+5. Shift + Back: back to Move, the project saved first (fixed in this
+   phase; before, nothing left the app but Power).
+6. Power: the Exit sheet; Back stays; POWER OFF saves and turns the Move off
+   (the XMOS's answer and the shutdown never tried on a Move).
+7. The screen reader: on in Schwung's settings, Melodee's words in its voice.
+8. Schwung's modules: Webstream's stream (rendered ahead on its own thread),
+   a real effect's knobs, knob touches (Schwung's overlay), the keyboard on
+   the pads, the Module page's Swap / Remove / Auto Sample, MIDI out on the
+   port to a device; the carried tracks' sounds as they were (Webstream's
+   station, Melodee Modules' preset; the old restore order was selectors,
+   preset, values, the new preset, selectors, values).
+9. The carried chops (TAKE 5, Kick Amber) in Chop; the track colours.
+10. MIDI on the USB port: a keyboard or computer plays; clock in and out.
+11. The tempo: the wheel moved 0.1 BPM a detent in the simulated runs
+    (Ableton's Tempo: 1 BPM, Shift finer).
+12. Song's export (Sampling on Song): in the simulated runs the push after it
+    started no mixdown; a mixdown in `Melodee/Mixdowns`.
+13. Sampling (a pad held records), Audio Recall (Shift + Sampling), the line
+    and mic inputs, the Looper with the input.
+14. The web page from a computer: browsing, uploads, plug-ins.
+15. Power-on into Melodee, once the installed tool is replaced (ask first).
+
+## What the switch leaves out
+
+- Jobs the Move layer names that melodee-sample does not have:
+  ToggleMotion, TurnMainEffect, PasteBounced.
+- Settings with no place in the one app (not carried, `Carried over.txt`
+  lists them): the pad layout (Rows or MPC banks), the main volume, the
+  lights' brightness, the light show, Workflow's quantize and longest
+  pattern, the Looper's input delay (no IN DELAY measure on the Move), the
+  line input's level; a track's own MIDI OUT channel.
+- The web page asks no code of a browser on Wi-Fi (the earlier one did):
+  anyone on the Move's network can list, upload and delete Melodee's files
+  (Melodee's own folder refused).
+- MIDI Config's PORT row still offers the MPC's 1/8" jacks, which the Move
+  has not; a fresh or carried card starts at USB.
+- The JACK host for poundhard-armbian and the spike (move-base's own
+  runtime) went with the earlier app.
+
