@@ -87,5 +87,34 @@ ctl move play > /dev/null || true
 kill "$app" 2> /dev/null || true
 wait "$app" 2> /dev/null || true
 [ -d "$MELODEE_CARD/Melodee" ] || fail "nothing of Melodee's in its storage: $(ls -A "$MELODEE_CARD")"
+
+# The power key (src/drivers/power_button.cpp): the simulated XMOS asks "shut down?" (cable 14, transfer 2500,
+# ~7 s in), the Exit sheet opens asking so; Back stays, and the XMOS is told no; it drops the question (transfer
+# 4000) and asks again (6000), and the push says yes: the project saved, the XMOS told yes, the Move asked to shut
+script="2000:0xbf,42,127;2010:0xbf,42,0;2200:0x9f,68,100;2300:0x8f,68,0;3000:p0x08,80;4500:p0x00,80;6500:p0x08,79"
+    build/one/melodee --audio-output "simulated:$script" --runtime-dir "$CTL" --seconds 40 > "$RUN/power-log" 2>&1 &
+app=$!
+fail() { echo "check-one: $*" >&2; tail -n 40 "$RUN/power-log" >&2; kill "$app" 2> /dev/null || true; exit 1; }
+wait_for() { # wait_for WHAT PATTERN SECONDS: the status line shows PATTERN
+    n=0
+    until ctl status 2> /dev/null | grep -q "$2"; do
+        n=$((n + 1)); [ $n -lt $(($3 * 10)) ] || fail "$1: no $2 in $(ctl status 2> /dev/null | tr ' ' '\n' | grep -E 'melodee_(page|exit)')"
+        kill -0 "$app" 2> /dev/null || fail "$1: it stopped"
+        sleep 0.1
+    done
+wait_for "the XMOS's question" 'melodee_exit=1' 20
+ctl move back > /dev/null
+wait_for "Back on the question" 'melodee_exit=0' 3
+sleep 1.2
+answers=$(ctl midi | grep -o '"power_answers":{[^}]*}')
+echo "$answers" | grep -q '"no":1' || fail "Back did not tell the XMOS no: $answers"
+wait_for "the XMOS asking again" 'melodee_exit=1' 20
+ctl move wheel-push > /dev/null
+n=0
+while kill -0 "$app" 2> /dev/null; do
+    n=$((n + 1)); [ $n -lt 100 ] || fail "the push on the question did not shut down"
+    sleep 0.1
+done
+grep -q 'not turned off: no /usr/bin/dbus-send' "$RUN/power-log" || fail "no shutdown asked for after yes"
 grep -i 'error\|exception' "$RUN/log" | grep -v 'no error' | head -n 5 || true
 echo "check-one: ok ($(echo "$status" | grep -o 'move_events=[0-9]*') $(echo "$status" | grep -o 'canvas=[^ ]*') sounding_blocks $before -> $after; $moves)"

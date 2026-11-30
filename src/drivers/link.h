@@ -25,6 +25,9 @@ class SpiDevice;
 //   external MIDI out         MIDI thread -> cycle (HardwareMidi::send())
 //   lights                    MIDI thread -> cycle (HardwareMidi::send_surface(): the MPC's lights, on the Move's)
 //   the screen                screen thread -> cycle (Display::present(), a 1024-byte frame, latched per screen)
+//   the power key             cycle -> control thread (PowerButton::poll(): the XMOS's reports, cable 14), and the
+//                             app's answer control thread -> MIDI thread (answer_wanted) -> cycle, whole, among the
+//                             lights (drivers/power_button.cpp)
 //
 // Each queue has one producer and one consumer, and none ever waits.
 namespace move_link {
@@ -47,6 +50,9 @@ struct Link {
     move::SpscRing<ExternalMidi, 512> external_out;  // MIDI thread -> cycle
     move::SpscRing<std::array<uint8_t, 3>, 1024> leds; // MIDI thread -> cycle: a light (note or CC, channel 16), or a piece of an LED SysEx
     move::TripleBuffer<move::Frame> screen;          // screen thread -> cycle
+    move::SpscRing<std::array<uint8_t, 2>, 64> power_in; // cycle -> control thread: the XMOS's state flags and charge
+    std::atomic<uint8_t> answer_wanted {0};          // control thread -> MIDI thread: 1 no, 2 yes, to the XMOS
+    std::atomic<uint32_t> answered_no {0}, answered_yes {0}; // answers put among the lights, whole
     std::atomic<uint64_t> frames_served {0}, leds_sent {0}, external_sent {0}, dropped_in {0};
     std::atomic<bool> cycling {false};         // the cycle runs
 

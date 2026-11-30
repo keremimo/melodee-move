@@ -13,6 +13,7 @@
 #include "drivers/audio.h"
 #include "drivers/link.h"
 #include "move/memory.h"
+#include "move/power.h"
 #include "move/realtime.h"
 #include "move/spi_device.h"
 #include "move/spi_protocol.h"
@@ -167,7 +168,9 @@ void AudioDevice::run(std::atomic<bool>& running, std::atomic<bool>& failed, Aud
                 m.bytes = e.bytes; m.size = e.size; m.timestamp_ns = began;
                 if (link.external_in.push(m)) arrived = true;
                 else link.dropped_in.fetch_add(1, std::memory_order_relaxed);
-            } // cable 14, the XMOS's power reports: with the Move's own pieces (the plan's phase 4)
+            } else if (e.cable == move::spi::cable_power && e.bytes[0] == move::power::report_status) { // drivers/power_button.cpp
+                if (!link.power_in.push({e.bytes[1], e.bytes[2]})) link.dropped_in.fetch_add(1, std::memory_order_relaxed);
+            }
         }
         if (received || skipped) move::spi::clear_midi_in(page);
         if (arrived) link.wake_midi();

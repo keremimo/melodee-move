@@ -46,8 +46,9 @@ JUCE_C := $(JUCE)/juce_core/juce_core_zlib.c $(filter-out %avx2.c %sse41.c,$(wil
     $(JUCE)/juce_audio_formats/juce_audio_formats_ogg.c
 BASE_CPP := $(foreach l,surface dsp runtime,$(wildcard $(MS)/base/src/$(l)/*.cpp $(MS)/base/src/$(l)/*/*.cpp))
 APP_CPP := $(wildcard $(MS)/src/*.cpp $(MS)/src/*/*.cpp $(MS)/src/*/*/*.cpp)
-# sample-base's drivers that are plain Linux and need nothing of the MPC, compiled as they are.
-BASE_DRIVERS := $(addprefix $(MS)/base/src/drivers/,platform.cpp power_button.cpp codec_power.cpp)
+# sample-base's drivers that are plain Linux and need nothing of the MPC, compiled as they are (the power key is the
+# Move's own: src/drivers/power_button.cpp).
+BASE_DRIVERS := $(addprefix $(MS)/base/src/drivers/,platform.cpp codec_power.cpp)
 # The Move's own: the SPI link and its pieces from melodee-move's runtime (src/move/), behind them.
 MOVE_CPP := $(addprefix src/move/,spi_device.cpp spi_protocol.cpp lights.cpp display.cpp memory.cpp realtime.cpp)
 DRIVER_CPP := $(wildcard src/drivers/*.cpp) $(MOVE_CPP) $(BASE_DRIVERS)

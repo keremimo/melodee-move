@@ -12,6 +12,7 @@
 #include "drivers/hardware_midi.h"
 #include "drivers/link.h"
 #include "move/lights.h"
+#include "move/power.h"
 #include "surface/controls.h"
 #include "surface/leds.h"
 #include <poll.h>
@@ -224,7 +225,17 @@ bool HardwareMidi::send_surface(const MidiPacket& packet) {
     return true; // the bank lights and level meters: none on the Move
 }
 
-void HardwareMidi::flush() {}
+// The power key's answer (drivers/power_button.cpp), whole among the lights: this thread is their one producer, and
+// a light's SysEx always goes in whole, so the XMOS reads the answer's three pieces one after another.
+void HardwareMidi::flush() {
+    auto& link = move_link::Link::get();
+    const uint8_t wanted = link.answer_wanted.load(std::memory_order_acquire);
+    if (!wanted || link.leds.room() < 4) return;
+    const auto& sysex = wanted == 2 ? move::power::answer_yes : move::power::answer_no;
+    for (size_t at = 0; at < sysex.size(); at += 3) link.leds.push({sysex[at], sysex[at + 1], sysex[at + 2]});
+    (wanted == 2 ? link.answered_yes : link.answered_no).fetch_add(1, std::memory_order_relaxed);
+    link.answer_wanted.store(0, std::memory_order_release);
+}
 
 bool HardwareMidi::has_surface() const { return true; }
 
@@ -247,7 +258,8 @@ std::string HardwareMidi::json() const {
     const auto& link = move_link::Link::get();
     out += "],\"move_lights\":{\"own\":" + std::string(surface.own_lights ? "true" : "false") + ",\"leds_sent\":" +
            std::to_string(link.leds_sent.load()) + ",\"pads_lit\":" + std::to_string(pads) + ",\"steps_lit\":" +
-           std::to_string(steps) + ",\"play\":\"" + play + "\"}";
+           std::to_string(steps) + ",\"play\":\"" + play + "\"},\"power_answers\":{\"no\":" +
+           std::to_string(link.answered_no.load()) + ",\"yes\":" + std::to_string(link.answered_yes.load()) + "}";
     return out + ",\"send_drops\":" + std::to_string(send_drops) + '}';
 }
 
