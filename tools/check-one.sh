@@ -36,6 +36,35 @@ after=$(echo "$status" | grep -o 'sounding_blocks=[0-9]*' | cut -d= -f2)
 [ "${after:-0}" -gt "${before:-0}" ] || fail "no sound while playing with the metronome on: $status"
 echo "$status" | grep -q 'move_events=[1-9]' || fail "no Move controls reached the app: $status"
 echo "$status" | grep -q 'canvas=128x64' || fail "not the Move's canvas: $status"
+# The Move layer on the shell (melodee-sample's melodee/move/): Shift + Step 5 opens Tempo, Back leaves it,
+# Note/Session switches to the patterns and back, Row 2 selects track 2, a step puts a note.
+ctl move play > /dev/null
+expect() { # expect WHAT FIELD...: each `field=value` in the status within 2 s
+    what=$1; shift
+    n=0
+    while :; do
+        s=$(ctl status); ok=1
+        for f in "$@"; do echo "$s" | grep -q " $f " || ok=0; done
+        [ $ok = 1 ] && return 0
+        n=$((n + 1)); [ $n -lt 40 ] || fail "$what: wanted $* in: $(echo "$s" | tr ' ' '\n' | grep -E 'melodee_(page|track|move)')"
+        sleep 0.05
+    done
+}
+ctl move hold shift > /dev/null; ctl move step 5 > /dev/null; ctl move release shift > /dev/null
+expect "Shift + Step 5" melodee_page=19 melodee_move_job=Tempo
+ctl move back > /dev/null
+expect "Back" melodee_page=0
+ctl move menu > /dev/null
+expect "Note/Session" melodee_page=6 melodee_move_job=ToggleSession
+ctl move menu > /dev/null
+expect "Note/Session again" melodee_page=0
+ctl move row2 > /dev/null
+expect "Row 2" melodee_track=2 melodee_move_job=SelectTrack
+ctl move row1 > /dev/null
+expect "Row 1" melodee_track=1
+ctl move step 1 > /dev/null
+expect "Step 1" melodee_move_job=ClearStep
+moves=$(ctl status | tr ' ' '\n' | grep -E '^melodee_move_(missing|missing_last)=' | tr '\n' ' ')
 ctl screenshot > /dev/null || true
 sleep 0.5
 [ -f "$CTL/screen.png" ] && cp "$CTL/screen.png" build/one-screen.png
@@ -44,4 +73,4 @@ kill "$app" 2> /dev/null || true
 wait "$app" 2> /dev/null || true
 [ -d "$MELODEE_CARD/Melodee" ] || fail "nothing of Melodee's in its storage: $(ls -A "$MELODEE_CARD")"
 grep -i 'error\|exception' "$RUN/log" | grep -v 'no error' | head -n 5 || true
-echo "check-one: ok ($(echo "$status" | grep -o 'move_events=[0-9]*') $(echo "$status" | grep -o 'canvas=[^ ]*') sounding_blocks $before -> $after)"
+echo "check-one: ok ($(echo "$status" | grep -o 'move_events=[0-9]*') $(echo "$status" | grep -o 'canvas=[^ ]*') sounding_blocks $before -> $after; $moves)"
