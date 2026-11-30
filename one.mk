@@ -74,14 +74,21 @@ all: $(OUT)/melodee $(OUT)/realtime-helper $(OUT)/fake-tts
 $(OUT)/realtime-helper: src/boot/heal.c
 	@mkdir -p $(@D)
 	$(CC) -O2 -Wall -Wextra -Werror $< -o $@
-# Stand-ins for Schwung's modules (tests/fake_module, tests/fake_fx), for the simulated Move's plug-in kind check.
+# Stand-ins for Schwung's modules (tests/fake_module, tests/fake_source, tests/fake_fx), for the simulated Move's plug-in kind check.
 FAKE_MODULES := $(OUT)/modules/sound_generators/fake/dsp.so $(OUT)/modules/sound_generators/fake/module.json \
+    $(OUT)/modules/sound_generators/fake-source/dsp.so $(OUT)/modules/sound_generators/fake-source/module.json \
     $(OUT)/modules/audio_fx/fake-fx/fake-fx.so $(OUT)/modules/audio_fx/fake-fx/module.json
 all: $(FAKE_MODULES)
 $(OUT)/modules/sound_generators/fake/dsp.so: tests/fake_module/dsp.c
 	@mkdir -p $(@D)
 	$(CC) -O2 -fPIC -shared -Wall -Wextra -Werror $< -o $@
 $(OUT)/modules/sound_generators/fake/module.json: tests/fake_module/module.json
+	@mkdir -p $(@D)
+	cp $< $@
+$(OUT)/modules/sound_generators/fake-source/dsp.so: tests/fake_module/dsp.c
+	@mkdir -p $(@D)
+	$(CC) -O2 -fPIC -shared -Wall -Wextra -Werror -DFAKE_SOURCE $< -o $@
+$(OUT)/modules/sound_generators/fake-source/module.json: tests/fake_source/module.json
 	@mkdir -p $(@D)
 	cp $< $@
 $(OUT)/modules/audio_fx/fake-fx/fake-fx.so: tests/fake_fx/fake-fx.c

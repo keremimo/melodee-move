@@ -92,23 +92,31 @@ wait "$app" 2> /dev/null || true
 # stand-in synth and effect opened as the rack opens a plug-in, a note played, a tone through the effect; their own
 # pages by Schwung's screen code (the release the Move runs, build/deps/schwung, as /data/UserData/schwung) drawn at
 # the Move's 128 x 64, the jog and the click taken (the synth's picture moved by them, its knob 1 moving its value),
-# Back up to the top and out; the synth's fourth preset picked and named as it names it; each one's values kept (a
-# project saved) and given to a second one opened the same way (the project opened again), every value the same.
+# Back up to the top and out (the effect, which has no presets and declares no ui_hierarchy, gets its chain_params'
+# grid, so its knob 1 moves its gain too); the synth's fourth preset picked and named as it names it; each one's
+# values kept (a project saved) and given to a second one opened the same way (the project opened again), every
+# value the same. The synth, asked to echo its notes (FAKE_MODULE_ECHO), says the rack's play head reached it (123
+# BPM, the clock running) and its notes went out to the Move's MIDI.
 export MELODEE_SCHWUNG_ROOT="$PWD/build/deps/schwung"
 [ -f "$MELODEE_SCHWUNG_ROOT/shared/param_pages/page_controller.mjs" ] || fail "no Schwung shared code in $MELODEE_SCHWUNG_ROOT"
 pages=""
 for module in sound_generators/fake audio_fx/fake-fx; do
-    said=$(MELODEE_SCHWUNG_MODULES=build/one/modules build/one/melodee --melodee-plugin-open "build/one/modules/$module" 2>&1) ||
+    said=$(FAKE_MODULE_ECHO=1 MELODEE_SCHWUNG_MODULES=build/one/modules build/one/melodee --melodee-plugin-open "build/one/modules/$module" 2>&1) ||
         fail "the Schwung module $module did not play or keep its values: $said"
     echo "$said" | grep -q 'kind=MOVE' || fail "$module is not of the Move's kind: $said"
-    moved=1 knob=moved # the synth: its click opens Schwung's Sections picker, knob 1 sets its level
-    [ "$module" = sound_generators/fake ] || { moved='[01]'; knob='[a-z]*'; } # the effect's one page: its click opens nothing
-    echo "$said" | grep -q "screen=128x64 lit=[1-9][0-9]* inputs=2 moved=$moved knob=$knob left=[1-8] " || fail "$module's pages: $said"
+    moved=1 # the synth: its click opens Schwung's Sections picker
+    [ "$module" = sound_generators/fake ] || moved='[01]' # the effect's one page: its click opens nothing
+    echo "$said" | grep -q "screen=128x64 lit=[1-9][0-9]* inputs=2 moved=$moved knob=moved left=[1-8] " || fail "$module's pages: $said"
     echo "$said" | grep -q 'state=same' || fail "$module's values did not come back: $said"
+    [ "$module" = sound_generators/fake ] && { echo "$said" | grep -q 'report=bpm=123,clock=2,midi_out=[1-9]' || fail "the rack's play head or the synth's MIDI out: $said"; }
     pages="$pages $(echo "$said" | grep -o 'name=[^ ]*' | head -n 1) $(echo "$said" | grep -o 'screen=[^ ]* lit=[0-9]*')"
 done
 synth=$(MELODEE_SCHWUNG_MODULES=build/one/modules build/one/melodee --melodee-plugin-open build/one/modules/sound_generators/fake 2>&1)
 echo "$synth" | grep -q 'program=3:Fake_3 ' || fail "the stand-in synth's fourth preset: $synth"
+# A source (as Webstream: "midi_in": false), rendered ahead on a thread of its own: heard through the blocks it made.
+source=$(MELODEE_SCHWUNG_MODULES=build/one/modules build/one/melodee --melodee-plugin-open build/one/modules/sound_generators/fake-source 2>&1) ||
+    fail "the stand-in source did not play or keep its values: $source"
+echo "$source" | grep -q 'peak=0\.[0-9]*[1-9]' || fail "the stand-in source was not heard: $source"
 
 # The power key (src/drivers/power_button.cpp): the simulated XMOS asks "shut down?" (cable 14, transfer 2500,
 # ~7 s in), the Exit sheet opens asking so; Back stays, and the XMOS is told no; it drops the question (transfer

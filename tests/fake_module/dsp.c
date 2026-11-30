@@ -6,7 +6,12 @@
  * flat "sine" of half its height) while a note is held, its height the
  * level, the velocity and the pressure; ten presets, each setting the
  * level; get_param("note") the note held, "tempo" what the host's
- * schwung_move_info() says, "bpm" what get_bpm() says. set_param("stall",
+ * schwung_move_info() says, "bpm" what get_bpm() says, "clock" what
+ * get_clock_status() says. With FAKE_MODULE_ECHO set in its environment,
+ * each note on and off it takes goes out again on midi_send_external (a
+ * USB-MIDI packet, cable 0), as a module's MIDI out. Built with
+ * FAKE_SOURCE it is a source instead (tests/fake_source, as Webstream): it
+ * takes no MIDI and sounds a held note on its own. set_param("stall",
  * milliseconds) holds the caller up that long. "table" is chosen from
  * "table_list", an items list. Its page (page.js) sets "searched" to what
  * is typed into it.
@@ -57,6 +62,7 @@ typedef struct {
     int note, velocity, pressure;
     int phase;
     char searched[64];
+    int echo;
 } fake_t;
 
 static const host_api_v1_t *host;
@@ -71,6 +77,11 @@ static void *create(const char *module_dir, const char *json_defaults) {
     fake->wave = 1;
     fake->voices = 4;
     fake->note = -1;
+    fake->echo = getenv("FAKE_MODULE_ECHO") != NULL;
+#ifdef FAKE_SOURCE
+    fake->note = 60; /* a source: it sounds by itself */
+    fake->velocity = 100;
+#endif
     if (host && host->log) host->log("fake: created");
     return fake;
 }
@@ -82,6 +93,15 @@ static void on_midi(void *instance, const uint8_t *msg, int len, int source) {
     fake_t *fake = instance;
     if (len < 3) return;
     uint8_t kind = msg[0] & 0xf0;
+#ifdef FAKE_SOURCE
+    (void)kind;
+    (void)fake;
+    return; /* a source takes no MIDI */
+#endif
+    if (fake->echo && (kind == 0x90 || kind == 0x80) && host && host->midi_send_external) {
+        const uint8_t packet[4] = {(uint8_t)(kind >> 4), msg[0], msg[1], msg[2]};
+        host->midi_send_external(packet, 4);
+    }
     if (kind == 0x90 && msg[2]) { fake->note = msg[1]; fake->velocity = msg[2]; fake->pressure = 0; }
     else if ((kind == 0x80 || kind == 0x90) && msg[1] == fake->note) fake->note = -1;
     else if (kind == 0xa0 && msg[1] == fake->note) fake->pressure = msg[2];
@@ -122,6 +142,7 @@ static int get_param(void *instance, const char *key, char *buf, int buf_len) {
     if (!strcmp(key, "preset_name")) return snprintf(buf, (size_t)buf_len, "Fake %d", fake->preset);
     if (!strcmp(key, "note")) return snprintf(buf, (size_t)buf_len, "%d", fake->note);
     if (!strcmp(key, "pressure")) return snprintf(buf, (size_t)buf_len, "%d", fake->pressure);
+    if (!strcmp(key, "clock")) return snprintf(buf, (size_t)buf_len, "%d", host && host->get_clock_status ? host->get_clock_status() : -1);
     if (!strcmp(key, "bpm")) return snprintf(buf, (size_t)buf_len, "%g", host && host->get_bpm ? host->get_bpm() : -1.0f);
     if (!strcmp(key, "tempo")) {
         /* As Schwung's move_info_read(): the host's own answer, found in the process. */
