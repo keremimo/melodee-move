@@ -91,10 +91,31 @@ the screen reader's voice (melodee-sample's `shell/voice.h` and
 plug-in kind of melodee-sample's rack (`plugin/plugin_kinds.h`,
 `src/hooks/schwung_modules.cpp`); the new binary packed as its own Schwung
 tool, `melodee-one`, beside the shipped one (`tools/bundle-one.sh`,
-`install-schwung-tool.sh --one`). Still to come: a module's own pages and menu
-(QuickJS) and the jobs on them (CanvasTurn, CanvasPush, CanvasBack,
-ModuleMenu), ToggleMotion, TurnMainEffect and PasteBounced, the lights still
-listed in the hand-over, and everything checked on a real Move.
+`install-schwung-tool.sh --one`).
+
+Schwung's modules finished (2026-11-30), on device-neutral seams only: a
+plug-in may draw its own screen at its own size (melodee-sample
+`ScreenSource::screenSize()`, the MPC showing a smaller one twice as large)
+and take Back and the knobs (`ScreenKey::Back`, `Knob`, `screenLeft()`,
+`Context::plugin_screen_back()`, `plugin_screen_knob()`); an instrument can
+be bypassed (`PluginRack::set_unheard()`). On them `src/hooks/schwung_modules.cpp`
+gives a module what this app gives it: its pages by Schwung's own screen code
+(`src/app/schwung_pages.*`, QuickJS, built into the one binary) on Stage's
+PANEL or an effect's full page, the Move's 128 x 64 whole; its presets as
+the plug-in's programs; its values, preset, state, drawn pages' state and
+user preset record kept with the project; Melodee's tempo and transport from
+the rack's play head; its MIDI out on the Move's port (`drivers/link.h`).
+Every call into a module stays on the audio thread (`src/hooks/module_calls.*`:
+queued values, reads answered by the next block). The Move layer's jobs
+CanvasTurn, CanvasPush, CanvasBack and ModuleMenu are done, with the push
+into a module's pages, Mute + push's bypass and Delete + push's removal from
+the Device View, and a module's presets loading as the wheel turns. Not yet:
+a source module (Webstream) rendered ahead of the audio thread, the audio
+input page, Schwung's keyboard on the pads, the Module page's Swap, Remove
+and Auto Sample rows (Shift + push and Delete + push do the first two).
+Still to come besides: ToggleMotion, TurnMainEffect and PasteBounced, the
+lights still listed in the hand-over, and everything checked on a real
+Move.
 
 Afterwards a new page in melodee-sample lands with its 128 x 64 drawing (the
 generic layout until then), and a new job takes a key in the Move layer
