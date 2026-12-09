@@ -480,12 +480,17 @@ it (`src/app/screens/device_fx.*`, `mixer.cpp`), the logic in
   each a strip with its meter, the selected one's number inverted, a muted
   one hollow, a soloed one marked S; a send page shows the bus's return
   last. MAIN: the returns A-D on knobs 1-4, the compressor's reduction and
-  the main out. The push opens the page's chain: the selected track's, the
+  the main out. The push opens the page's chain: on VOL and PAN the
+  selected track's Device View on its effects, a kit's or a synth's only
+  (on another kind of track the push does nothing; Kerem, 2026-12-09), the
   bus's (its first item the return), the master's (its six, then COMP: the
   compressor with its picture of a bar, knob 7 the sidechain's key track,
   8 its pad). The steps are the sixteen tracks: a step selects one, Mute +
   a step mutes it, Shift + Mute + a step solos it, as with the track
-  buttons. A touched knob shows that track large, in dB.
+  buttons. **A track button selects that track of the bank in view and the
+  Mixer stays** (Kerem, 2026-12-09), on its page, the track's eight in view
+  (from the submixes too); a track button held + a step as well. A touched
+  knob shows that track large, in dB.
 - **The strip** (melodee-sample docs/MIXER_PLAN.md; Kerem's B, 2026-11-24):
   every track, submix, bus, the input and the master has one after its
   chain. EQ and COMP are the Mixer's last pages, for the track in hand (a

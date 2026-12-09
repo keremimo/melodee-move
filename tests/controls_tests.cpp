@@ -179,6 +179,17 @@ void test_decisions() {
     CHECK(resolve(kit, use_of(Control::NoteSession, Gesture::Press, held::shift)) == Job::TracksOverview);
     CHECK(resolve(kit, use_of(Control::TrackButton, Gesture::Press, held::shift)) == Job::TrackOptions);
     CHECK(resolve({Screen::Session, Track::Kit}, use_of(Control::Plus)) == Job::TrackBank);
+    // The Mixer's track button (Kerem, 2026-12-09): its own row, the Mixer staying (screens/mixer.cpp); held, a peek
+    // and + a step any of 16, as everywhere; Shift + one its options.
+    for (Track t : {Track::Kit, Track::Synth, Track::Audio}) {
+        const Binding* row = find({Screen::Mixer, t}, use_of(Control::TrackButton, Gesture::Tap, held::none, 1));
+        CHECK(row && row->screen == Screen::Mixer && row->job == Job::SelectTrack);
+    }
+    CHECK(resolve({Screen::Mixer, Track::Kit}, use_of(Control::TrackButton, Gesture::Press, held::none, 1)) == Job::Nothing);
+    CHECK(resolve({Screen::Mixer, Track::Kit}, use_of(Control::TrackButton, Gesture::Hold, held::none, 1)) == Job::PeekTrack);
+    CHECK(resolve({Screen::Mixer, Track::Kit}, use_of(Control::Step, Gesture::Press, held::track, 5)) == Job::PickTrack);
+    CHECK(resolve({Screen::Mixer, Track::Kit}, use_of(Control::TrackButton, Gesture::Press, held::shift, 1)) == Job::TrackOptions);
+    CHECK(resolve({Screen::Mixer, Track::Kit}, use_of(Control::WheelPush)) == Job::OpenChain);
     // Capture is Recall; Shift + Sampling Audio Recall.
     CHECK(resolve(kit, use_of(Control::Capture)) == Job::Recall);
     CHECK(resolve(kit, use_of(Control::Capture, Gesture::Press, held::shift)) == Job::ClearRecall);

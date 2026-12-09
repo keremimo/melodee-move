@@ -280,9 +280,10 @@ public:
         case Job::TurnKnob: case Job::TurnKnobFine: turn(unsigned(use.index), use.delta, job == Job::TurnKnobFine); return true;
         case Job::PickTrack:
             if (half == subs_bank) { if (use.index < int(melodee::sub_count)) sub = use.index; return true; } // the submixes: steps 1-8
-            studio.select(unsigned(use.index));
-            half = int(studio.track() / 8);
-            studio.open(own_page()); // select() goes home: back here
+            pick_track(unsigned(use.index));
+            return true;
+        case Job::SelectTrack: // a track button: that track of the bank in view, the Mixer staying (Kerem, 2026-12-09)
+            pick_track(ui::bank_of(studio.track()) * ui::tracks_a_bank + unsigned(use.index));
             return true;
         case Job::MuteStep: case Job::SoloStep: { // on the submixes: Mute + a step mutes it, Shift + Mute + a step solos it
             if (half != subs_bank || (use.held & bindings::held::track)) return false; // a track button held: the tracks
@@ -300,8 +301,9 @@ public:
                 return true;
             }
             if (half == subs_bank && page < SendA) { studio.desk.chain = melodee::sub_chain(unsigned(sub)); studio.push("chain"); return true; }
-            if (page < SendA) { // the track's Device View, on its effects (a kit's or a synth's: the others' have none)
-                studio.desk.show_effects = studio.kind() == TrackKind::Kit || studio.kind() == TrackKind::Synth;
+            if (page < SendA) { // the track's Device View, on its effects: a kit's or a synth's; another kind, nothing (Kerem, 2026-12-09)
+                if (studio.kind() != TrackKind::Kit && studio.kind() != TrackKind::Synth) return true;
+                studio.desk.show_effects = true;
                 studio.home();
                 return true;
             }
@@ -424,6 +426,13 @@ private:
     }
 
     std::string own_page() const { return "mixer"; }
+
+    // A track picked (its step, its track button): selected, the Mixer staying, on its page, the track's eight in view.
+    void pick_track(unsigned t) {
+        studio.select(t);
+        half = int(studio.track() / 8);
+        studio.open(own_page()); // select() goes home: back here
+    }
 
     // The channel in hand, by Melodee's strip number: the selected track, or on the submixes the one picked.
     unsigned channel() const { return half == subs_bank ? melodee::strip_sub(unsigned(sub)) : studio.track(); }

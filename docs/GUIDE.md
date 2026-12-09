@@ -222,7 +222,9 @@ An audio track plays a recording, a **take**, for each pattern.
 Right** for 1-8, 9-16 and the submixes S1-S8. **Turn the jogwheel** to
 change what the knobs set:
 
-- **LEVEL** and **PAN**.
+- **LEVEL** and **PAN**. **Push the jogwheel** on them to open the selected
+  track's effects (a kit or a synth track; on other tracks the push does
+  nothing).
 - **SEND A** to **SEND D**: how much of each track goes to the four FX
   buses. **Push the jogwheel on a SEND page** to open that bus's chain: its
   RETURN level first, then `+` to add effects (reverb, delay ...).
@@ -232,7 +234,8 @@ change what the knobs set:
 - **A track's OUTPUT** (the track item in the Device View) sends it to a
   submix, S1-S8, with its own chain.
 - **The steps** select a track; **Mute + a step** mutes, **Shift + Mute + a
-  step** solos.
+  step** solos. **A track button** selects that track too; the Mixer stays
+  open.
 
 A track's own effects are in its Device View: turn the jogwheel past its
 sound to `+` and push.

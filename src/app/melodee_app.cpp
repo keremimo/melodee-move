@@ -193,8 +193,11 @@ bool MelodeeApp::global(bindings::Job job, const bindings::Use& use) {
     switch (job) {
     // The track buttons: a tap selects, held the sixteen (drawn), a step picks.
     case Job::SelectTrack:
-        // The overview's: a track button opens the project picked (the Move enters Note Mode with the Set).
-        if (auto* top = studio.top(); top && top->screen_kind() == bindings::Screen::Overview && top->job(job, use)) return true;
+        // The overview's: a track button opens the project picked (the Move enters Note Mode with the Set). The
+        // Mixer's: the track selected, the Mixer staying (Kerem, 2026-12-09).
+        if (auto* top = studio.top(); top && (top->screen_kind() == bindings::Screen::Overview || top->screen_kind() == bindings::Screen::Mixer) &&
+                                      top->job(job, use))
+            return true;
         studio.select(bank + unsigned(use.index));
         return true;
     case Job::TrackOptions: { // over the screen it was asked from (Knob FX, Pad FX, Flex stay under it: Back comes back to them)

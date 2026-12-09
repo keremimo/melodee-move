@@ -73,9 +73,11 @@ public:
             return true;
         }
         bool looping = studio.mode() == "looper"; // the Looper stays: a step picks the track its right 16 play (docs/UI.md)
+        bool mixing = studio.top() && studio.top()->id() == "mixer"; // and the Mixer, as with its own steps (Kerem, 2026-12-09)
         studio.select(t);
         if (!used) studio.open("new-track");
         else if (looping) studio.open("looper");
+        else if (mixing) studio.open("mixer");
         return true;
     }
 

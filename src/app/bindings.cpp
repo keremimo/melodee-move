@@ -123,6 +123,7 @@ std::vector<Binding> make_table() {
 
         // Track buttons
         {"Track button", S::Any, T::Any, H::none, C::TrackButton, G::Tap, J::SelectTrack, St::Done},
+        {"Track button (Mixer)", S::Mixer, T::Any, H::none, C::TrackButton, G::Tap, J::SelectTrack, St::Done}, // the Mixer stays
         {"Track button held", S::Any, T::Any, H::none, C::TrackButton, G::Hold, J::PeekTrack, St::Done},
         {"Track button held + Volume knob", S::Any, T::Any, H::track, C::Volume, G::Turn, J::TrackLevel, St::Done},
         {"Shift + Track button", S::Any, T::Any, H::shift, C::TrackButton, G::Press, J::TrackOptions, St::Done},

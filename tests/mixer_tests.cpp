@@ -411,6 +411,19 @@ void test_screens(Rig& rig) {
     // A step selects its track and the Mixer stays; Mute + a step mutes, Shift + Mute + a step solos.
     tap_step(rig, 1);
     CHECK(studio.track() == 1 && page_of(rig) == "mixer");
+    // A track button too (Kerem, 2026-12-09): that track of the bank in view, the Mixer staying on its page; from
+    // the submixes, the track's eight in view. A track button held + a step: that track, the Mixer staying.
+    press(rig, Button::Row3);
+    CHECK(studio.track() == 2 && page_of(rig) == "mixer" && has(rig.melodee.status(), "mixer_page=3"));
+    press(rig, Button::Right);
+    press(rig, Button::Right); // the submixes
+    CHECK(has(rig.melodee.status(), "mixer_half=2"));
+    press(rig, Button::Row1);
+    CHECK(studio.track() == 0 && page_of(rig) == "mixer" && has(rig.melodee.status(), "mixer_half=0"));
+    button(rig, Button::Row1, true);
+    tap_step(rig, 1);
+    button(rig, Button::Row1, false); // its press was used: no tap, track 1 stays
+    CHECK(studio.track() == 1 && page_of(rig) == "mixer" && has(rig.melodee.status(), "mixer_page=3"));
     button(rig, Button::Mute, true);
     tap_step(rig, 2);
     button(rig, Button::Mute, false);
@@ -604,6 +617,35 @@ void test_screens(Rig& rig) {
     CHECK(page_of(rig) == "kit-play");
     rig.blocks(4);
     CHECK(rig.play(0, 20) > 0); // the pads sound again
+
+    // The push on VOL or PAN (Kerem, 2026-12-09): a kit's or a synth's Device View, on its effects (drawn next,
+    // show_effects); on another kind of track, nothing: the Mixer stays.
+    const unsigned kit_track = studio.track();
+    CHECK(studio.kind() == app::TrackKind::Kit && !studio.desk.show_effects);
+    shift_step(rig, 3);
+    CHECK(page_of(rig) == "mixer");
+    wheel(rig, -10); // VOL
+    CHECK(has(rig.melodee.status(), "mixer_page=0"));
+    press(rig, Button::MainPush);
+    CHECK(page_of(rig) == "kit-play" && studio.desk.show_effects);
+    studio.desk.show_effects = false;
+    CHECK(studio.new_track(5, app::TrackKind::Keys));
+    shift_step(rig, 3);
+    tap_step(rig, 5);
+    CHECK(studio.track() == 5 && page_of(rig) == "mixer" && has(rig.melodee.status(), "mixer_page=0"));
+    press(rig, Button::MainPush);
+    CHECK(page_of(rig) == "mixer" && studio.track() == 5 && !studio.desk.show_effects);
+    wheel(rig, 1); // PAN
+    press(rig, Button::MainPush);
+    CHECK(page_of(rig) == "mixer" && !studio.desk.show_effects);
+    tap_step(rig, 15); // an empty track: nothing either
+    CHECK(studio.kind() == app::TrackKind::Empty);
+    press(rig, Button::MainPush);
+    CHECK(page_of(rig) == "mixer" && !studio.desk.show_effects);
+    wheel(rig, -1); // VOL, as it was
+    studio.delete_track(5);
+    studio.select(kit_track);
+    CHECK(page_of(rig) == "kit-play" && studio.kind(5) == app::TrackKind::Empty);
 
     // Touching the Volume knob: the main meter.
     rig.melodee.surface(make_event(0x90, touch_first_note + touch_master, 127));
