@@ -22,7 +22,7 @@ class TrackOptions final : public Screen {
 public:
     using Screen::Screen;
 
-    void enter() override { cursor = 0; editing = false; }
+    void enter() override { cursor = 0; editing = held = false; }
     void leave() override { if (editing) cancel(studio.options_track % melodee::track_count); } // gone mid-turn: as it was
     bindings::Screen screen_kind() const override { return bindings::Screen::List; }
 
@@ -45,12 +45,12 @@ public:
                 if (editing) { // kept: the turns one step
                     editing = false;
                     studio.changed();
-                    studio.release_step();
+                    let_go();
                 } else {
                     editing = true;
                     was = studio.project().tracks[t].colour;
                     if (row != "COLOUR") was_channel = channel(t, row);
-                    studio.hold_step(row + " T" + std::to_string(t + 1), int(t));
+                    held = studio.hold_step(row + " T" + std::to_string(t + 1), int(t)); // false: part of the step held
                 }
                 return true;
             }
@@ -118,6 +118,7 @@ public:
 private:
     int cursor = 0;
     bool editing = false;
+    bool held = false; // its turns' own step held open (hold_step()), which it lets go
     uint8_t was = 0;
     int was_channel = 0;
 
@@ -129,7 +130,11 @@ private:
         if (row == "COLOUR") studio.project().tracks[t].colour = was;
         else set_channel(t, row, was_channel);
         editing = false;
-        studio.release_step();
+        let_go();
+    }
+    void let_go() {
+        if (held) studio.release_step();
+        held = false;
     }
 
     // MIDI IN and MIDI OUT (move-midi): 0 AUTO, else the channel.

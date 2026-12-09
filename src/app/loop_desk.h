@@ -8,6 +8,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,7 @@
 namespace app {
 
 class Studio;
+struct Sample;
 
 class LoopDesk {
 public:
@@ -185,6 +187,7 @@ private:
     void write_files(FileJob job, std::chrono::milliseconds wait);
     void read_files();
     void run_commit(const CommitJob& job);
+    void land_commit(const CommitJob& job, std::unique_ptr<Sample> sample); // under the lock (Studio::land_step())
 
     Studio& studio;
     int clear_loop = -1;

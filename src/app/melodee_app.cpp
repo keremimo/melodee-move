@@ -204,8 +204,11 @@ bool MelodeeApp::global(bindings::Job job, const bindings::Use& use) {
         Screen* top = studio.top();
         const bool again = top && top->id() == "track-options";
         if (again) top->leave(); // another track's asked for: the one in hand left as it was
+        else studio.drop("track-options"); // one under a sheet (the undo list): left as it was, its turn's step let go
         studio.options_track = bank + unsigned(use.index);
         if (again) top->enter();
+        // A screen holding its step open below (STORE CHORD waiting for a pad): let go first, as a menu opens over the mode.
+        else if (studio.step_held()) studio.open("track-options");
         else studio.push("track-options");
         return true;
     }
@@ -386,8 +389,9 @@ void MelodeeApp::act(const bindings::Use& use) {
     std::string name = (turn && gesture_open) || job == bindings::Job::Undo || job == bindings::Job::Redo ? std::string() : step_name(job, use);
     if (studio.opening && job != bindings::Job::MainVolume) return; // a project opening: presses wait (the Loading sheet)
     // A mixdown or stems play the song through and its tail: the transport is the export's until it is done (EXPORT's Back stops it).
+    // An MPC 3 project or a Live Set is written from copies on its own thread: the transport stays the hands'.
     if ((job == bindings::Job::PlayStop || job == bindings::Job::Restart || job == bindings::Job::PlaySong || job == bindings::Job::RestartSong) &&
-        studio.song_desk().exports().busy()) {
+        studio.song_desk().exports().rendering()) {
         studio.say("EXPORT: BACK STOPS");
         return;
     }

@@ -560,7 +560,6 @@ void Sampling::land_take(Job& j) {
     recorder.spill(false);
     recorder.release();
     std::lock_guard<std::mutex> guard(studio.lock);
-    studio.close_step(); // what came before is a step of its own
     saving = false;
     auto parts = pads;
     auto starts = cuts;
@@ -569,6 +568,12 @@ void Sampling::land_take(Job& j) {
     pads.clear();
     cuts.clear();
     if (!sample) { if (!error.empty()) studio.say("TAKE NOT KEPT"); return; }
+    // On its pads as a step of its own: now, or once a step held open (a colour turning) is let go.
+    auto taken = std::make_shared<std::unique_ptr<Sample>>(std::move(sample));
+    studio.land_step([this, taken, parts, starts, kit] { place_take(std::move(*taken), parts, starts, kit); });
+}
+
+void Sampling::place_take(std::unique_ptr<Sample> sample, const std::vector<uint8_t>& parts, std::vector<uint32_t> starts, unsigned kit) {
     uint32_t frames = sample->data->model_frames();
     auto overview = sample->overview;
     std::string name = fs::path(sample->path).stem().string();
@@ -596,8 +601,7 @@ void Sampling::land_take(Job& j) {
     last_pads = parts;
     last_cuts = starts;
     last_overview = overview;
-    studio.name_step("SAMPLE", int(kit)); // the take on its pads: a step, undone as one
-    studio.close_step();
+    studio.name_step("SAMPLE", int(kit)); // the take on its pads: a step, undone as one (closed by land_step())
     studio.say(name + " > " + pad_name(parts.front()));
 }
 
@@ -627,11 +631,16 @@ void Sampling::land_recall(Job& j) {
         sample = make_sample(j.path, std::move(data));
     }
     std::lock_guard<std::mutex> guard(studio.lock);
-    studio.close_step();
     recall_waiting = false;
     if (!copied) { studio.say("RECALL: TRY AGAIN"); recall_pad = -1; return; }
     if (!sound) { studio.say("ONLY SILENCE"); recall_pad = -1; return; }
     if (!error.empty()) studio.say("NOT WRITTEN");
+    // On its pad as a step of its own: now, or once a step held open (a colour turning) is let go.
+    auto taken = std::make_shared<std::unique_ptr<Sample>>(std::move(sample));
+    studio.land_step([this, taken, track = j.track, pad = j.pad] { place_recall(std::move(*taken), track, pad); });
+}
+
+void Sampling::place_recall(std::unique_ptr<Sample> sample, unsigned track, int pad_at) {
     recall_peaks.clear();
     for (auto peak : sample->overview) recall_peaks.push_back(peak / 255.0f);
     std::string failed;
@@ -640,11 +649,10 @@ void Sampling::land_recall(Job& j) {
     if (slot < 0) { studio.say(failed); recall_pad = -1; return; }
     melodee::PadSound pad;
     pad.sample = uint16_t(slot);
-    studio.set_pad(j.track, unsigned(j.pad), pad);
-    if (j.track == studio.track()) studio.select_pad(unsigned(j.pad));
-    studio.name_step("RECALL", int(j.track));
-    studio.close_step();
-    studio.say(name + " > " + pad_name(unsigned(j.pad)));
+    studio.set_pad(track, unsigned(pad_at), pad);
+    if (track == studio.track()) studio.select_pad(unsigned(pad_at));
+    studio.name_step("RECALL", int(track)); // closed by land_step()
+    studio.say(name + " > " + pad_name(unsigned(pad_at)));
 }
 
 } // namespace app

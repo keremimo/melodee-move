@@ -635,6 +635,7 @@ bool Studio::new_track(unsigned t, TrackKind made) {
     song->tracks[t].colour = colour;
     shifts[t] = 0; // Shift + Plus/Minus is not kept: a new track starts unshifted
     pad_solos[t] = {};
+    move_extras.repeat_pressure[t] = 0; // Note Repeat's PRESSURE: the track's, not its place's
     if (made == TrackKind::Synth) make_module_track(t);
     apply_track(t);
     changed();
@@ -652,6 +653,7 @@ void Studio::delete_track(unsigned t) {
     song->tracks[t].colour = colour;
     shifts[t] = 0;
     pad_solos[t] = {};
+    move_extras.repeat_pressure[t] = 0; // Note Repeat's PRESSURE goes with it
     mixing::knob_fx_forget(*this, t); // a track made there later starts without Knob FX
     for (auto& pattern : bank->at[t]) pattern = melodee::Pattern {};
     apply_track(t);
@@ -667,6 +669,7 @@ bool Studio::copy_track(unsigned from, unsigned to) {
     drop_module_track(to); // after the refusal: a target refused keeps its module
     shifts[to] = 0;
     pad_solos[to] = {};
+    move_extras.repeat_pressure[to] = move_extras.repeat_pressure[from]; // Note Repeat's PRESSURE as the one copied
     auto copy = song->tracks[from];
     copy_text(copy.name, std::string(song->tracks[from].name).substr(0, 20) + "+");
     if (copy.engine == EngineKind::Plugin && modules[from]) {
@@ -1302,7 +1305,10 @@ bool Studio::move_track(unsigned from, unsigned to) {
     std::swap(modules[from], modules[to]);             // each module keeps its entry: the track names it
     std::swap(shifts[from], shifts[to]);
     std::swap(pad_solos[from], pad_solos[to]);
+    std::swap(move_extras.repeat_pressure[from], move_extras.repeat_pressure[to]); // Note Repeat's PRESSURE, the track's
+    std::swap(midi.track_out[from], midi.track_out[to]); // its MIDI OUT channel
     seq->tracks_moved(from, to);                       // Loop Mode's loops and the lanes off follow their tracks
+    step_moves.push_back({uint8_t(from), uint8_t(to)}); // the step keeps the move: an undo moves all this back (apply_step())
     apply_track(from);
     apply_track(to);
     if (moved.beyond_tracks()) rebuild_wanted = true;  // the song, the Looper, the mix: the engine rebuilt, parked
@@ -1356,16 +1362,23 @@ Live Studio::live() {
 }
 
 void Studio::name_step(std::string what, int track) {
+    if (holding_step) return; // the step held keeps its own name (a knob reset under it is part of it)
     step_name = std::move(what);
     step_track = track;
 }
 
-void Studio::not_a_step() { step_kept = false; }
+// A pad played (or a mute) while a step is held is part of it: the held step
+// is still one (not_a_step() would have taken it in without one).
+void Studio::not_a_step() {
+    if (!holding_step) step_kept = false;
+}
 
-void Studio::hold_step(std::string what, int track) {
+bool Studio::hold_step(std::string what, int track) {
+    if (holding_step) return false; // one at a time: the one held keeps its name, and its screen lets it go
     close_step(); // what came before is a step of its own
-    holding_step = true;
     name_step(std::move(what), track);
+    holding_step = true;
+    return true;
 }
 
 void Studio::release_step() {
@@ -1373,11 +1386,20 @@ void Studio::release_step() {
     close_step();
 }
 
+void Studio::land_step(std::function<void()> work) {
+    if (!work) return;
+    if (holding_step) { steps_waiting.push_back(std::move(work)); return; } // after it (service())
+    close_step(); // what came before is a step of its own
+    work();
+    close_step();
+}
+
 bool Studio::close_step(const std::string& fallback, bool keep) {
     if (holding_step) return false;
     std::string what = !step_name.empty() ? step_name : !fallback.empty() ? fallback : "EDIT";
     auto began = Clock::now();
-    bool kept = history.close(live(), what, step_track, began, keep && step_kept);
+    bool kept = history.close(live(), what, step_track, began, keep && step_kept, step_moves);
+    step_moves.clear();
     // What a close costs the MIDI thread (the project compared with the baseline): the status line's step_us.
     step_us = unsigned(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - began).count());
     step_us_peak = std::max(step_us_peak, step_us);
@@ -1392,25 +1414,56 @@ bool Studio::close_step(const std::string& fallback, bool keep) {
 bool Studio::undo() {
     close_step();
     auto now = live();
+    const bool looper_on = song->looper.on;
     const Step* step = history.undo(now);
     if (!step) return false;
     last_step = step->what;
-    apply_step(*step, false);
+    apply_step(*step, false, looper_on);
     return true;
 }
 
 bool Studio::redo() {
     close_step();
     auto now = live();
+    const bool looper_on = song->looper.on;
     const Step* step = history.redo(now);
     if (!step) return false;
     last_step = step->what;
-    apply_step(*step, true);
+    apply_step(*step, true, looper_on);
     return true;
 }
 
-void Studio::apply_step(const Step& step, bool forward) {
+void Studio::apply_step(const Step& step, bool forward, bool looper_on) {
     midi.track_out = move_extras.track_out; // the tracks' MIDI OUT as undone or redone (live())
+    // The Looper on or off is no step (LoopDesk::set_on()), but a step's bytes
+    // beside it (its quantize, its Then) hold it as it was then: it stays as it
+    // is, the baseline too, so neither an undo nor a redo turns it on or off.
+    song->looper.on = looper_on;
+    history.absorb(*song, &song->looper.on, sizeof song->looper.on);
+    // Tracks moved (move_track()): what goes with a track beside the project's
+    // bytes, which the history put back (its module, Shift + Plus/Minus, the
+    // pads soloed, Loop Mode's loops and lanes off), moved back too, the last
+    // move first (or again, in order); the selection follows its track.
+    unsigned follow = selected;
+    auto move_back = [&](const std::array<uint8_t, 2>& move) {
+        const unsigned a = move[0] % melodee::track_count, b = move[1] % melodee::track_count;
+        std::swap(modules[a], modules[b]);
+        std::swap(shifts[a], shifts[b]);
+        std::swap(pad_solos[a], pad_solos[b]);
+        seq->tracks_moved(a, b);
+        if (follow == a || follow == b) follow = follow == a ? b : a;
+    };
+    if (forward) for (const auto& move : step.moves) move_back(move);
+    else for (auto move = step.moves.rbegin(); move != step.moves.rend(); ++move) move_back(*move);
+    if (follow != selected) { // as select() leaves it, the screens kept (its kind is the one shown: below)
+        if (typing) finish_typing(true);
+        selected = follow;
+        message_until = {};
+        settings_dirty = true;
+        settings_at = Clock::now();
+        audio_track.store(int(follow), std::memory_order_relaxed);
+        engine->watch_taps(kind(follow) == TrackKind::Kit ? int(follow) : -1);
+    }
     auto module_of = [&](unsigned t) -> const Step::Module* {
         for (const auto& change : step.modules)
             if (change.track == t) return &change;
@@ -1469,7 +1522,7 @@ void Studio::apply_step(const Step& step, bool forward) {
         send({Type::Swing, 0, 0, 0, int16_t(song->swing)});
         set_module_tempo(song->tempo / 10.0f);
         if (!step.tempo_only) rebuild_wanted = true;
-        if (step.looper) loops().send_values(); // live, the loops kept and the transport going (a rebuild restarts it)
+        if (step.looper) loops().send_values(); // live, the loops kept and the transport going (a rebuild restarts it); not On
     }
     // The selected track as the pads play it, and its Play screen if its kind changed.
     auto was = TrackKind(audio_kind.load(std::memory_order_relaxed));
@@ -1842,11 +1895,15 @@ std::string Studio::rebuild() {
         was_playing = engine->playing();
         song_was = was_playing && arranger && arranger->song_playing();
         song_at = engine->song_bar();
+        // Its reload stops the transport, which goes on below: till then no Stop of the hands (rebuilding()).
+        rebuild_playing = was_playing;
+        rebuild_resumed = {};
     }
     auto parked = park_engine();
     if (parked.result == Parked::Failed) {
         std::lock_guard<std::mutex> guard(lock);
         rebuild_wanted = true; // tried again on the next pass
+        rebuild_playing = false; // nothing stopped
         return "busy";
     }
     engine->reload(*pack, true); // the same project: its loops stay (as Melodee's reformat); the audio thread waits, silent
@@ -1861,7 +1918,21 @@ std::string Studio::rebuild() {
     // Reload stops the transport: it goes on, the song from its bar (an undo of a song edit as it plays), else from the top.
     if (song_was) arranger->play_from(song_at);
     else if (was_playing) play();
+    if (rebuild_playing) { // rebuilding() till the engine plays from that Play
+        rebuild_blocks = engine->blocks_rendered();
+        rebuild_resumed = Clock::now();
+    }
     return {};
+}
+
+bool Studio::rebuilding() {
+    if (!rebuild_playing || rebuild_resumed == Clock::time_point {}) return rebuild_playing;
+    // Over once the engine has taken the Play sent and said so: a block that took it has ended. A block takes what
+    // was sent before it (forward()) and counts itself after, so one counted as the count was read may not have
+    // taken it, and the next has ended once a third begins. Or a second on (no audio thread). What the transport
+    // does from there is the hands'.
+    if (engine->blocks_rendered() > rebuild_blocks + 2 || Clock::now() - rebuild_resumed > std::chrono::seconds(1)) rebuild_playing = false;
+    return rebuild_playing;
 }
 
 void Studio::take_back() {
@@ -1974,6 +2045,11 @@ void Studio::service() {
         std::lock_guard<std::mutex> guard(lock);
         arranger->tick();             // Rec into the song: the clips written grow with the bar
         arranger->printer().tick();   // prints in, freezes sent, packs freed, deep freezes and thaws
+        if (!holding_step && !steps_waiting.empty()) { // what landed while a step was held: each a step of its own now
+            auto waiting = std::move(steps_waiting);
+            steps_waiting.clear();
+            for (auto& work : waiting) land_step(std::move(work));
+        }
     }
     // A module asked for (a track's job).
     for (unsigned t = 0; t < melodee::track_count; ++t) {
@@ -2625,7 +2701,13 @@ std::string Studio::open_project(const std::string& file, bool fresh, bool save_
         shifts.fill(0); // the last project's Shift + Plus/Minus is not this one's
         pad_solos.fill({});
         selected = 0;
-        stack.clear();
+        stack.clear(); // without their leave(): a step held open by one (a colour turning, STORE CHORD) ends here,
+        holding_step = false; // and what waited for it (a take, a commit) was the project before's
+        steps_waiting.clear();
+        step_name.clear();
+        step_track = -1;
+        step_kept = true;
+        step_moves.clear();
         select(0);
         send_click(true);
         set_module_tempo(song->tempo / 10.0f);

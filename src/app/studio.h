@@ -431,12 +431,20 @@ public:
     // A screen names the step it makes (shown on undo: "UNDO TUNE A05"); a
     // change that is no undo step (the last pad played, a mute, the octave)
     // says not_a_step(), and the next close takes it in without one. A take
-    // that lasts holds its step open from hold_step() to release_step().
+    // that lasts holds its step open from hold_step() to release_step(): one
+    // at a time (false: another is held, and this one is part of it), its
+    // name kept, a pad played in it no end of it (name_step() and
+    // not_a_step() are not heard while it is held).
     void name_step(std::string what, int track = -1);
     void not_a_step();
-    void hold_step(std::string what, int track = -1);
+    bool hold_step(std::string what, int track = -1);
     void release_step();
     bool step_held() const { return holding_step; }
+    // What another thread lands (a take, a commit, a program made): `work`
+    // makes its changes and names its step (name_step()), closed as a step
+    // of its own; while a step is held, on the service thread's first pass
+    // after it is let go, so neither is folded into the other. Under `lock`.
+    void land_step(std::function<void()> work);
     // What changed since the last close, kept as a step (or taken in, with
     // `keep` false, or when not_a_step() was said); the app's and the
     // service thread's. `fallback`: the step's name when no screen gave one.
@@ -541,6 +549,11 @@ public:
     // silent, while it is rebuilt, then faded back in. Never under `lock`.
     std::string rebuild();
     unsigned rebuilds = 0;
+    // Under `lock`: a rebuild() parked the engine as the transport played, and
+    // its reload's stop is not over (the engine not playing again from the
+    // Play it sends): no Stop of the hands, so Rec, Song's Rec and a fill stay
+    // on (Sequencer::tick()).
+    bool rebuilding();
     std::string library;
     std::string status() const;
     // MIDI and sync (midi.h): MIDI Config, each track's MIDI OUT, the port.
@@ -673,7 +686,9 @@ private:
     struct Parked { enum Result { Yes, NoAudio, Failed } result = Failed; uint32_t serial = 0; };
     Parked park_engine(); // service thread
     Live live();                           // the project as the history compares it
-    void apply_step(const Step& step, bool forward); // what an undo or redo changed, told to the engine and the modules
+    // What an undo or redo changed, told to the engine and the modules. `looper_on`: the Looper on or off as it was
+    // before (no step holds it: LoopDesk::set_on()), kept so.
+    void apply_step(const Step& step, bool forward, bool looper_on);
     void forward();                        // audio thread: the ring into the host
     void apply_track(unsigned track);      // the engine's track made whole again from the project's (TrackLoad)
     void sync_keyed_roots();               // a keygroup of one sample plays from its note (KeyedRoot)
@@ -728,6 +743,8 @@ private:
     int step_track = -1;
     bool step_kept = true;     // false: the open step is no undo step (not_a_step())
     bool holding_step = false; // hold_step(): closes wait for release_step()
+    std::vector<std::array<uint8_t, 2>> step_moves; // the tracks moved in the open step (Step::moves)
+    std::vector<std::function<void()>> steps_waiting; // land_step()'s, waiting for the step held to be let go
     bool click_on = false;
     unsigned click_volume = 70;
     std::string home_path, path, settings_path;
@@ -786,6 +803,11 @@ private:
     std::atomic<bool> park_asked {false};
     std::atomic<uint32_t> park_serial {0};
     bool rebuild_wanted = false; // under `lock`: the engine rebuilt from the project, parked
+    // Under `lock`: rebuild() as the transport played (rebuilding()), the blocks
+    // rendered when it sent its Play again, and when.
+    bool rebuild_playing = false;
+    uint64_t rebuild_blocks = 0;
+    Clock::time_point rebuild_resumed {};
     std::array<Went, pad_count> pad_went {};
     // Schwung's effects by plug-in entry, and those handed back by the
     // audio thread waiting to be destroyed. Before `engine`, which holds
@@ -809,6 +831,7 @@ private:
     std::unique_ptr<Landings> landings;
     std::unique_ptr<AutoSampler> sampler;
     void auto_sample_tick(); // service thread: a program made goes onto its track
+    void land_program(unsigned from, std::unique_ptr<Sample> read); // under `lock` (land_step()): onto a new track
 };
 
 } // namespace app

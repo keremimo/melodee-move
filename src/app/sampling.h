@@ -32,6 +32,7 @@
 namespace app {
 
 class Studio;
+struct Sample;
 
 class Sampling {
 public:
@@ -205,6 +206,9 @@ private:
     std::string folder() const;
     void land_take(Job& job);
     void land_recall(Job& job);
+    // Under the lock (Studio::land_step()): the take on its pads, Audio Recall's on its pad.
+    void place_take(std::unique_ptr<Sample> sample, const std::vector<uint8_t>& parts, std::vector<uint32_t> starts, unsigned kit);
+    void place_recall(std::unique_ptr<Sample> sample, unsigned track, int pad_at);
     void service_files(); // sampling_files.cpp
     void read_lists();
     struct Edit;

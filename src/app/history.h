@@ -64,6 +64,10 @@ struct Step {
         std::vector<Key> keys;         // else the values set
     };
     std::vector<Module> modules;
+    // The tracks moved in it (Studio::move_track()), in order: what goes with
+    // a track beside the project's bytes (its module, Loop Mode's loops) is
+    // moved back by an undo and again by a redo.
+    std::vector<std::array<uint8_t, 2>> moves;
     // What it touched, for the engine: tracks (their bytes or patterns), and
     // whether anything outside the tracks.
     std::bitset<melodee::track_count> tracks;
@@ -99,8 +103,10 @@ public:
     void reset(const Live& now);
     // The difference between the baseline and `now` as a step named `what`
     // (kept, the redo steps forgotten), or, with `keep` false, taken into the
-    // baseline without one. True when a step was kept.
-    bool close(const Live& now, const std::string& what, int track, Clock::time_point at, bool keep = true);
+    // baseline without one. True when a step was kept. `moves`: the tracks
+    // moved since the last close, which the step keeps (Step::moves).
+    bool close(const Live& now, const std::string& what, int track, Clock::time_point at, bool keep = true,
+               const std::vector<std::array<uint8_t, 2>>& moves = {});
     // The newest step taken back (or the last one undone done again) on
     // `now` and the baseline. The step is returned for the studio to tell
     // the engine and the modules; null when there is none. Close any open

@@ -149,20 +149,25 @@ bool LoopDesk::ask(Do what, unsigned loop, int value, uint32_t position) {
 
 void LoopDesk::set_on(bool turn_on) {
     ask(Do::Enable, 0, turn_on);
+    auto& lp = studio.project().looper;
     if (!turn_on) {
-        for (auto& l : studio.project().looper.loops) l.frames = 0;
+        for (auto& l : lp.loops) l.frames = 0;
         clear_loop = -1;
     }
     // No undo step (a mode, as the transport): undone, the Looper went off and
-    // every loop's audio with it, which no redo brings back.
-    studio.not_a_step();
+    // every loop's audio with it, which no redo brings back. What it changed is
+    // taken into the history's baseline alone, so the open step is still one
+    // (the control socket's `melodee-looper on` comes between presses), and an
+    // undo keeps it as it is (Studio::apply_step()).
+    studio.history.absorb(studio.project(), &lp.on, sizeof lp.on);
+    for (auto& l : lp.loops) studio.history.absorb(studio.project(), &l.frames, sizeof l.frames);
     studio.say(turn_on ? "LOOPER ON" : "LOOPER OFF");
 }
 
 void LoopDesk::send_values() {
     const auto& lp = studio.project().looper;
     auto send = [&](Do what, unsigned loop, int value) { studio.send({Type::Looper, uint8_t(loop), 0, uint16_t(what), int16_t(value)}); };
-    if (lp.on != looper().enabled_now()) send(Do::Enable, 0, lp.on);
+    // Not On: no step turns the Looper on or off (set_on()), and an undo keeps it as it is.
     send(Do::Quantize, 0, lp.quantize);
     send(Do::Then, 0, lp.then);
     send(Do::Transport, 0, lp.transport);
@@ -622,8 +627,13 @@ void LoopDesk::run_commit(const CommitJob& job) {
     std::unique_ptr<Sample> sample;
     if (failed.empty()) sample = read_sample(file.string(), failed);
     std::lock_guard<std::mutex> guard(studio.lock);
-    studio.close_step(); // what came before is a step of its own
     if (!sample) { studio.say("COMMIT: NOT SAVED"); return; }
+    // On its pad as a step of its own: now, or once a step held open (a colour turning) is let go.
+    auto taken = std::make_shared<std::unique_ptr<Sample>>(std::move(sample));
+    studio.land_step([this, job, taken] { land_commit(job, std::move(*taken)); });
+}
+
+void LoopDesk::land_commit(const CommitJob& job, std::unique_ptr<Sample> sample) {
     auto& track = studio.project().tracks[job.track];
     if (track.engine != melodee::EngineKind::Sampler || track.pads[job.pad].used()) { studio.say("COMMIT: PAD TAKEN"); return; }
     if (auto refused = studio.install(std::move(sample), job.track, job.pad); !refused.empty()) { studio.say(refused); return; }
@@ -649,7 +659,6 @@ void LoopDesk::run_commit(const CommitJob& job) {
     studio.say(text);
     studio.changed();
     studio.name_step("COMMIT", int(job.track)); // the loop on its pad (and its note): a step, undone as one
-    studio.close_step();
 }
 
 void LoopDesk::service() {

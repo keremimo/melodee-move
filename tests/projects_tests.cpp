@@ -5,6 +5,8 @@
 #include "app/history.h"
 #include "app/new_project.h"
 #include "app/melodee_app.h"
+#include "app/screen.h"
+#include "app/sequencer.h"
 #include "move/controls.h"
 #include "move/tools.h"
 #include "ui/track_style.h"
@@ -477,6 +479,213 @@ void test_setup_and_tracks() {
     CHECK(lights.pad_wanted(0) != 0); // A01 holds the loop
 }
 
+// ---------------------------------------------------------------- steps held, tracks moved, the Looper
+
+// A step held open (Track Options' colour turning, STORE CHORD waiting for its pad): a pad played in it is part of
+// it, not the end of it; one at a time, by its own name; Track Options once on the screens; what lands from
+// another thread (a take, a commit, a program) waits for it, a step of its own after.
+void test_held_steps() {
+    std::string folder = "build/test-samples", loop = folder + "/loop.wav", home = "build/test-home-held-steps";
+    std::filesystem::remove_all(home);
+    CHECK(write_test_loop(loop));
+    app::MelodeeApp melodee(folder, home);
+    Session session;
+    melodee.attach(session);
+    CHECK(melodee.restore_now().empty());
+    auto status = [&] { return melodee.status(); };
+    auto& studio = melodee.studio();
+    auto colour = [&] { std::lock_guard<std::mutex> guard(studio.lock); return int(studio.project().tracks[1].colour); };
+    auto held = [&] { std::lock_guard<std::mutex> guard(studio.lock); return studio.step_held(); };
+    auto last = [&] {
+        std::lock_guard<std::mutex> guard(studio.lock);
+        return studio.history.size() ? studio.history.kept(studio.history.size() - 1).what : std::string();
+    };
+
+    // A pad played while the colour turns: the turns are still one step, named as they were.
+    with(melodee, Button::Shift, [&] { press(melodee, Button::Row2); });
+    press(melodee, Button::MainPush); // COLOUR: its step held
+    CHECK(held());
+    turn_wheel(melodee, 2);
+    tap_pad(melodee, 0);
+    turn_wheel(melodee, 1);
+    press(melodee, Button::MainPush); // kept
+    CHECK(colour() == 3 && !held() && last() == "COLOUR T2");
+    press(melodee, Button::Back);
+    press(melodee, Button::Undo);
+    CHECK(colour() == 0);
+    with(melodee, Button::Shift, [&] { press(melodee, Button::Undo); });
+    CHECK(colour() == 3);
+
+    // The colour turning, the undo list over it (Undo held), Shift + the track button again: one Track Options, on
+    // top; the one under the list let go as it was (its turn put back), and no step left held.
+    with(melodee, Button::Shift, [&] { press(melodee, Button::Row2); });
+    press(melodee, Button::MainPush);
+    turn_wheel(melodee, 4);
+    CHECK(colour() == 7 && held());
+    down(melodee, Button::Undo);
+    later(melodee, std::chrono::milliseconds(500));
+    up(melodee, Button::Undo);
+    CHECK(has(status(), "page=undo-list"));
+    with(melodee, Button::Shift, [&] { press(melodee, Button::Row2); });
+    CHECK(has(status(), "page=track-options") && colour() == 3 && !held());
+    {
+        std::lock_guard<std::mutex> guard(studio.lock);
+        CHECK(std::count_if(studio.stack.begin(), studio.stack.end(), [](const app::Screen* s) { return s->id() == "track-options"; }) == 1);
+    }
+    press(melodee, Button::MainPush); // a colour kept is a step again
+    turn_wheel(melodee, 2);
+    press(melodee, Button::MainPush);
+    CHECK(colour() == 5 && !held() && last() == "COLOUR T2");
+
+    // STORE CHORD holds its step while it waits for a pad: Shift + a track button lets it go first (its pads as they
+    // were, no step), so the colour turned then is a step of its own, by its own name.
+    {
+        std::lock_guard<std::mutex> guard(studio.lock);
+        studio.home();
+        CHECK(studio.new_track(2, app::TrackKind::Keys));
+        studio.select(2);
+        studio.close_step("NEW TRACK");
+        studio.push("store-chord");
+        CHECK(studio.step_held() && studio.top() && studio.top()->id() == "store-chord");
+    }
+    with(melodee, Button::Shift, [&] { press(melodee, Button::Row2); });
+    CHECK(has(status(), "page=track-options") && !held());
+    {
+        std::lock_guard<std::mutex> guard(studio.lock);
+        CHECK(std::find(studio.stack.begin(), studio.stack.end(), studio.screen("store-chord")) == studio.stack.end());
+    }
+    press(melodee, Button::MainPush);
+    turn_wheel(melodee, 1);
+    press(melodee, Button::MainPush);
+    CHECK(colour() == 6 && !held() && last() == "COLOUR T2");
+
+    {
+        std::lock_guard<std::mutex> guard(studio.lock);
+        studio.home();
+        // One held at a time: a second is part of the first, and so is a name given in it.
+        CHECK(studio.hold_step("FIRST", 0));
+        CHECK(!studio.hold_step("SECOND", 1) && studio.step_held());
+        studio.name_step("RENAMED", 3);
+        studio.project().tracks[0].colour = 9;
+        studio.release_step();
+        CHECK(!studio.step_held() && studio.history.kept(studio.history.size() - 1).what == "FIRST");
+        // A landing while one is held waits: the step held keeps its name and its edit alone.
+        CHECK(studio.hold_step("COLOUR T1", 0));
+        studio.project().tracks[0].colour = 4;
+        studio.land_step([&studio] {
+            studio.project().tracks[5].colour = 2;
+            studio.name_step("LANDED", 5);
+        });
+        CHECK(studio.project().tracks[5].colour == 0);
+        studio.release_step();
+        CHECK(studio.history.kept(studio.history.size() - 1).what == "COLOUR T1" && studio.project().tracks[5].colour == 0);
+    }
+    melodee.service(); // the service thread's next pass: the landing, a step of its own
+    {
+        std::lock_guard<std::mutex> guard(studio.lock);
+        CHECK(studio.project().tracks[5].colour == 2 && studio.history.kept(studio.history.size() - 1).what == "LANDED");
+        CHECK(studio.undo() && studio.project().tracks[5].colour == 0 && studio.project().tracks[0].colour == 4);
+    }
+}
+
+// A track moved, copied, deleted or made: what goes with it beside the project's bytes. Moved, its Note Repeat
+// PRESSURE, MIDI OUT, Shift + Plus/Minus, pads soloed, lanes off and module go along, the selection too; an undo
+// brings them all back, a redo takes them again.
+void test_track_moves() {
+    std::string folder = "build/test-samples", home = "build/test-home-track-moves";
+    std::filesystem::remove_all(home);
+    app::MelodeeApp melodee(folder, home);
+    Session session;
+    melodee.attach(session);
+    CHECK(melodee.restore_now().empty());
+    auto& studio = melodee.studio();
+    std::lock_guard<std::mutex> guard(studio.lock);
+    auto& extras = studio.extras();
+    auto& seq = studio.sequencer();
+    // Track 1 (the kit): each of them set; track 2: a synth waiting for its module.
+    extras.repeat_pressure[0] = 1;
+    studio.midi.track_out[0] = 5;
+    studio.set_key_shift(0, 7);
+    studio.pad_solo(0).pad = 3;
+    seq.toggle_lane(0, 0, 5, 0);
+    studio.close_step({}, false); // as they are: no step
+    auto* module = studio.module_track(1);
+    CHECK(module && studio.kind(1) == app::TrackKind::Synth);
+    auto with_all = [&](unsigned t) {
+        return extras.repeat_pressure[t] == 1 && studio.midi.track_out[t] == 5 && studio.key_shift(t) == 7 && studio.pad_solo(t).pad == 3 &&
+               seq.lane_off(t, 0, 5, 0);
+    };
+    auto with_none = [&](unsigned t) {
+        return extras.repeat_pressure[t] == 0 && studio.midi.track_out[t] == 0 && studio.key_shift(t) == 0 && studio.pad_solo(t).pad < 0 &&
+               !seq.lane_off(t, 0, 5, 0);
+    };
+    studio.select(0);
+    CHECK(studio.move_track(0, 4));
+    studio.close_step("MOVE TRACK");
+    CHECK(with_all(4) && with_none(0) && studio.track() == 4 && studio.kind(4) == app::TrackKind::Kit);
+    CHECK(studio.undo());
+    CHECK(with_all(0) && with_none(4) && studio.track() == 0);
+    CHECK(studio.kind(0) == app::TrackKind::Kit && studio.kind(4) == app::TrackKind::Empty);
+    CHECK(studio.redo());
+    CHECK(with_all(4) && with_none(0) && studio.track() == 4);
+    CHECK(studio.undo());
+    // The synth: its module track goes along and comes back, the same one.
+    CHECK(studio.move_track(1, 7));
+    studio.close_step("MOVE TRACK");
+    CHECK(studio.module_track(7) == module && !studio.module_track(1));
+    CHECK(studio.undo());
+    CHECK(studio.module_track(1) == module && !studio.module_track(7) && studio.kind(1) == app::TrackKind::Synth);
+    CHECK(studio.redo());
+    CHECK(studio.module_track(7) == module && !studio.module_track(1));
+    CHECK(studio.undo());
+    // Copied: Note Repeat's PRESSURE as the one copied. Deleted: off. Made where an older file left it on: off.
+    CHECK(studio.copy_track(0, 9) && extras.repeat_pressure[9] == 1);
+    studio.delete_track(9);
+    CHECK(extras.repeat_pressure[9] == 0);
+    extras.repeat_pressure[11] = 1;
+    CHECK(studio.new_track(11, app::TrackKind::Kit) && extras.repeat_pressure[11] == 0);
+}
+
+// The Looper on or off is no step (a mode, as the transport): an undo or redo of a step of its values beside it (its
+// quantize) leaves it as it is. Turned on or off over the control socket between presses, the next press's edit is
+// still a step.
+void test_looper_steps() {
+    std::string folder = "build/test-samples", loop = folder + "/loop.wav", home = "build/test-home-looper-steps";
+    std::filesystem::remove_all(home);
+    CHECK(write_test_loop(loop));
+    app::MelodeeApp melodee(folder, home);
+    Session session;
+    melodee.attach(session);
+    CHECK(melodee.restore_now().empty());
+    auto& studio = melodee.studio();
+    {
+        std::lock_guard<std::mutex> guard(studio.lock);
+        auto& looper = studio.project().looper;
+        const auto quantize = looper.quantize;
+        studio.loops().set_on(true);
+        CHECK(looper.on && !studio.close_step("LOOPER ON"));
+        studio.loops().set_quantize(quantize == 1 ? 0 : 1);
+        CHECK(studio.close_step("QUANTIZE"));
+        studio.loops().set_on(false);
+        CHECK(!looper.on && !studio.close_step("LOOPER OFF"));
+        CHECK(studio.undo() && looper.quantize == quantize && !looper.on);
+        CHECK(studio.redo() && looper.quantize != quantize && !looper.on);
+        studio.loops().set_on(true);
+        CHECK(studio.undo() && looper.quantize == quantize && looper.on);
+        studio.loops().set_on(false);
+    }
+    CHECK(melodee.load_now(loop, 0).empty());
+    studio.close_step("LOAD A01");
+    auto pad = [&] { std::lock_guard<std::mutex> guard(studio.lock); return studio.project().tracks[0].pads[0]; };
+    for (const char* line : {"melodee-looper on", "melodee-looper off"}) {
+        CHECK(melodee.command(line) == "ok");
+        turn_knob(melodee, 0, 2);
+        CHECK(pad().pitch == 2);
+        press(melodee, Button::Undo); // the turns' step taken back, not the load before it
+        CHECK(pad().pitch == 0 && pad().used());
+    }
+}
+
 } // namespace
 
 // An MPC project (.xpj: gzip around the header lines and the JSON), as melodee-sample's tests/test_mpc_project.py
@@ -663,6 +872,9 @@ int main() {
     test_undo_app();
     test_projects();
     test_setup_and_tracks();
+    test_held_steps();
+    test_track_moves();
+    test_looper_steps();
     test_mpc_projects();
     test_track_colours();
     test_autosave_off();

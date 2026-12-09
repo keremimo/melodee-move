@@ -1296,7 +1296,11 @@ void Sequencer::midi_key(unsigned t, int key, int velocity, bool down) {
 void Sequencer::tick(Clock::time_point now) {
     (void)now;
     bool playing = studio.playing();
-    if (playing != was_playing) {
+    // A rebuild's reload stops the engine as it plays and starts it again (Studio::rebuild(): an undo outside the
+    // tracks): no Stop of the hands, so the transport is as it was till it plays again (Rec, Song's Rec stay on).
+    // Asked every tick, so it ends as soon as the engine plays again.
+    const bool rebuilding = studio.rebuilding();
+    if (playing != was_playing && !(was_playing && rebuilding)) {
         // The transport started or stopped: Capture starts afresh (14.3), Seq Record ends with Stop (14.1).
         clear_capture();
         if (playing) { ++run; follow = true; }

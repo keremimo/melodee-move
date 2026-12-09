@@ -557,6 +557,12 @@ void test_exports() {
         CHECK(exports.start(app::Exports::Kind::Mix16).empty());
         CHECK(exports.busy() && !exports.start(app::Exports::Kind::Mix32).empty());
     }
+    // The transport is the mixdown's while it plays the song through: Play leaves it, and says how to stop it.
+    press(rig.app, Button::Play);
+    {
+        std::lock_guard<std::mutex> guard(rig.studio().lock);
+        CHECK(exports.rendering() && rig.studio().message == "EXPORT: BACK STOPS");
+    }
     // The song plays once through, then its tail, into Mixdowns/Tune.wav.
     CHECK(rig.until([&] { return !exports.busy(); }, 20));
     auto shown = exports.shown();
@@ -900,6 +906,21 @@ void test_synth_freeze() {
         CHECK(module && module->module && module->module->info().id == "fake");
         // MPC 3: the synth track goes as its prints, made first (A1's unchanged: kept).
         CHECK(rig.desk().exports().start(app::Exports::Kind::Mpc3).empty());
+        // Busy till the service thread has its prints, but written from copies on its own thread: no render.
+        CHECK(rig.desk().exports().busy() && !rig.desk().exports().rendering());
+    }
+    // So the transport stays the hands': Play plays, and stops.
+    press(rig.app, Button::Play);
+    rig.render(4);
+    {
+        std::lock_guard<std::mutex> guard(rig.studio().lock);
+        CHECK(rig.studio().playing() && rig.desk().exports().busy() && rig.studio().message != "EXPORT: BACK STOPS");
+    }
+    press(rig.app, Button::Play);
+    rig.render(4);
+    {
+        std::lock_guard<std::mutex> guard(rig.studio().lock);
+        CHECK(!rig.studio().playing());
     }
     for (int wait = 0; wait < 1500 && rig.desk().exports().busy(); ++wait) {
         rig.render(8);

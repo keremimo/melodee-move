@@ -52,6 +52,9 @@ public:
     // ones), then the project is written. Often, under the lock (SongDesk::tick()).
     void tick();
     bool busy() const { return running.load(std::memory_order_acquire); }
+    // A mixdown or stems under way: the song plays through for it, the transport its own (MIDI thread, under the
+    // studio's lock, as start() sets the kind). An MPC 3 or Live export writes copies: busy, but not rendering.
+    bool rendering() const { return busy() && !writes_project(kind); }
 
     // What the screen shows. Any thread.
     struct Shown {

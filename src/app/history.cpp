@@ -179,7 +179,8 @@ void History::diff(const Live& now, Step& step) const {
     if (!step.samples.empty() || !step.chops.empty()) { step.globals = true; step.tempo_only = false; }
 }
 
-bool History::close(const Live& now, const std::string& what, int track, Clock::time_point at, bool keep) {
+bool History::close(const Live& now, const std::string& what, int track, Clock::time_point at, bool keep,
+                    const std::vector<std::array<uint8_t, 2>>& moves) {
     Step step;
     diff(now, step);
     if (step.empty()) {
@@ -199,6 +200,7 @@ bool History::close(const Live& now, const std::string& what, int track, Clock::
     if (!keep) return false;
     step.what = what;
     step.track = track;
+    step.moves = moves;
     if (track < 0 && step.tracks.count() == 1)
         for (unsigned t = 0; t < melodee::track_count; ++t)
             if (step.tracks.test(t)) step.track = int(t); // one track's: whose it is
@@ -226,7 +228,7 @@ size_t module_bytes(const ModuleState& m) {
 } // namespace
 
 size_t step_bytes(const Step& step) {
-    size_t n = sizeof(Step) + step.what.size();
+    size_t n = sizeof(Step) + step.what.size() + step.moves.size() * sizeof(step.moves[0]);
     for (const auto* list : {&step.project, &step.extras}) for (const auto& r : *list) n += sizeof(r) + r.before.size() + r.after.size();
     n += step.samples.size() * sizeof(Step::Sample) + step.chops.size() * sizeof(Step::Chop);
     for (const auto& p : step.patterns) n += sizeof(p.track) * 2 + pattern_bytes(p.before) + pattern_bytes(p.after);

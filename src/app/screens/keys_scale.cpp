@@ -226,7 +226,7 @@ public:
         was_fourths = keys_fourths(track);
         was_bank = track.bank;
         stored = false;
-        studio.hold_step("STORE CHORD", int(chord_track));
+        held = studio.hold_step("STORE CHORD", int(chord_track)); // false: part of the step held already
         studio.set_keys(chord_track, KeysMode::Prog, false);
     }
     void leave() override {
@@ -234,7 +234,8 @@ public:
             studio.project().tracks[chord_track].bank = was_bank;
             studio.set_keys(chord_track, was_mode, was_fourths);
         }
-        studio.release_step();
+        if (held) studio.release_step();
+        held = false;
     }
     bindings::Screen screen_kind() const override { return bindings::Screen::List; }
     bool job(bindings::Job job, const bindings::Use& use) override {
@@ -279,6 +280,7 @@ private:
     unsigned chord_track = 0;
     KeysMode was_mode = KeysMode::InKey;
     bool was_fourths = false, stored = false;
+    bool held = false; // its own step held open (hold_step()), which it lets go
     uint8_t was_bank = 0;
 };
 

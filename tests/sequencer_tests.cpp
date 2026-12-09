@@ -7,6 +7,8 @@
 #include "app/screen.h"
 #include "app/seq_edit.h"
 #include "app/sequencer.h"
+#include "app/song_desk.h"
+#include "melodee/engine/engine_host.h"
 #include "melodee/model/scene_links.h"
 #include "move/audio.h"
 #include "move/controls.h"
@@ -1147,6 +1149,70 @@ void test_keys_lanes() {
     CHECK(p.motion.empty() && own().level == 100);
 }
 
+// An undo outside the tracks rebuilds the engine as it plays (Studio::rebuild(), the service thread's): its reload
+// stops the engine, which plays again from the Play it sends after. That stop is no Stop of the hands: Rec and
+// Song's Rec stay on through it, as the screen thread's tick sees the engine stopped in between.
+void test_rebuild_keeps_rec() {
+    std::string home = "build/test-home-sequencer-rebuild";
+    std::filesystem::remove_all(home);
+    std::filesystem::create_directories(home + "/Projects");
+    app::MelodeeApp melodee("build/test-samples", home, "build/test-no-modules");
+    Session session;
+    melodee.attach(session);
+    melodee.audio_opened(AudioFormat {});
+    CHECK(melodee.restore_now().empty());
+    Hands h {melodee};
+    auto& studio = melodee.studio();
+    auto& seqr = studio.sequencer();
+    seqr.workflow.count_in = false;
+    h.button(Button::Play);
+    h.render(20);
+    h.button(Button::Rec);
+    h.render(2);
+    {
+        std::lock_guard<std::mutex> guard(studio.lock);
+        studio.song_desk().set_recording(true);
+    }
+    CHECK(has(h.status(), "rec=1") && has(h.status(), "playing=1"));
+    // This thread is the audio thread, and the screen thread holding the lock from the moment the rebuild has made
+    // its pack (its first hold of the lock, behind it) till the engine has stopped: the rebuild's Play waits for the
+    // lock, so the tick sees the engine back from its park, stopped. The blocks played under the lock before that
+    // cannot park the engine (the rebuild asks only after its pack), so no Play can slip in between.
+    const unsigned parks = studio.host().parks();
+    std::thread service([&] { studio.rebuild(); });
+    std::unique_lock<std::mutex> held(studio.lock);
+    for (int wait = 0; wait < 20000 && !studio.rebuilding(); ++wait) {
+        h.render(1);
+        held.unlock();
+        std::this_thread::sleep_for(std::chrono::microseconds(100));
+        held.lock();
+    }
+    CHECK(studio.rebuilding());
+    bool stopped = false;
+    for (int block = 0; block < 5000 && !stopped; ++block) {
+        h.render(1);
+        stopped = !studio.host().playing();
+        if (!stopped) std::this_thread::sleep_for(std::chrono::microseconds(200));
+    }
+    CHECK(stopped && studio.rebuilding() && studio.host().parks() != parks);
+    seqr.tick(std::chrono::steady_clock::now());
+    CHECK(seqr.recording() && studio.song_desk().recording());
+    held.unlock();
+    service.join();
+    h.render(8);
+    CHECK(has(h.status(), "rec=1") && has(h.status(), "playing=1"));
+    {
+        std::lock_guard<std::mutex> guard(studio.lock);
+        CHECK(studio.song_desk().recording() && !studio.rebuilding());
+    }
+    // Stop, the hands': both end.
+    h.button(Button::Play);
+    h.render(4);
+    CHECK(has(h.status(), "rec=0") && has(h.status(), "playing=0"));
+    std::lock_guard<std::mutex> guard(studio.lock);
+    CHECK(!studio.song_desk().recording());
+}
+
 } // namespace
 
 int main() {
@@ -1154,6 +1220,7 @@ int main() {
     test_app();
     test_links();
     test_keys_lanes();
+    test_rebuild_keeps_rec();
     std::cout << "sequencer-tests: " << checks - failures << " of " << checks << " checks passed\n";
     return failures ? 1 : 0;
 }
