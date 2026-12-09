@@ -661,11 +661,33 @@ void test_screens(app::MelodeeApp& melodee) {
     CHECK(has(h.status(), "loop_bar=2") && has(h.status(), "job=Bar"));
     h.button(Button::Loop);
     CHECK(has(h.status(), "page=kit-play"));
-    // Note/Session: the Patterns grid; a pad launches its track's pattern.
+    // Note/Session: the Patterns grid; a pad launches its track's pattern. Stopped, one with notes plays at once,
+    // as on the Move (Kerem, 2026-12-09): the transport starts, that pattern from its start (the wheel's playhead
+    // let go); an empty one is only picked, as the Move selects an empty slot.
     h.button(Button::Menu);
     CHECK(has(h.status(), "page=session") && has(h.status(), "job=ToggleSession"));
+    CHECK(!melodee.studio().playing());
+    seqr.pattern(0, 18) = p;
+    seqr.sync(0, 18);
+    CHECK(seqr.pattern(0, 23).empty());
+    h.wheel(2); // stopped: where Play would start
+    CHECK(seqr.play_from_shown() == 480);
+    h.pad(24 + 7); // the top row's last: pattern 24, empty
+    h.render(2);
+    CHECK(seqr.number(0) == 23 && !melodee.studio().playing() && seqr.play_from_shown() == 480);
     h.pad(24 + 2); // the top row (track 1), the third column: pattern 3 of the eight from 17
     CHECK(seqr.number(0) == 18 && has(h.status(), "job=LaunchPattern"));
+    h.render(2);
+    auto& host = melodee.studio().host();
+    CHECK(melodee.studio().playing() && host.pattern_of(0) == 18 && seqr.play_from_shown() == 0);
+    CHECK_SAID(host.position_of(0) >= 0 && host.position_of(0) < 240, "at " << host.position_of(0));
+    // Playing, another pad waits for the bar, as it did: picked, the one playing plays on. Play stops, for the rest.
+    h.pad(24 + 3);
+    h.render(2);
+    CHECK(seqr.number(0) == 19 && host.pattern_of(0) == 18 && melodee.studio().playing());
+    h.button(Button::Play);
+    h.render(2);
+    CHECK(!melodee.studio().playing());
     // Left / Right eight more patterns; Plus / Minus the bank of tracks.
     h.button(Button::Left);
     CHECK(has(h.status(), "session_first=9") && has(h.status(), "job=PatternPage"));
@@ -939,6 +961,11 @@ void test_links() {
         CHECK(has(h.status(), "page=session"));
         h.pad(24 + 1); // track 1's pattern 2, kept in the sequence in hand (1); track 2 keeps what it is on
         CHECK(project.scene == 0 && project.tracks[0].in_scene[0] == 2 && project.tracks[1].in_scene[0] == 1);
+        h.render(2); // stopped, it started the transport (Kerem, 2026-12-09): Play stops it, for the sequences below
+        CHECK(melodee.studio().playing() && melodee.studio().host().pattern_of(0) == 1);
+        h.button(Button::Play);
+        h.render(2);
+        CHECK(!melodee.studio().playing());
         // Sequence 3 keeps track 1 off and track 2's pattern 3.
         project.tracks[0].in_scene[2] = melodee::scene_off;
         project.tracks[1].in_scene[2] = 3;

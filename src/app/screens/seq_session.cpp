@@ -4,10 +4,12 @@
 // the first on top), a column a pattern number (eight at a time).
 //
 //   Pad                  launches that track's pattern (the next bar while
-//                        playing, at once stopped) and selects it, kept in
-//                        the sequence in hand (sequence links); the playing
-//                        pattern's pad again, while playing: the track off
-//                        from the next bar, kept so
+//                        playing; stopped, the transport starts with it,
+//                        from its start, as on the Move, an empty one only
+//                        picked) and selects it, kept in the sequence in
+//                        hand (sequence links); the playing pattern's pad
+//                        again, while playing: the track off from the next
+//                        bar, kept so
 //   Pad held + pads of its row   a chain: each plays once, round again (Melodee's CHAN)
 //   Copy + Pad, then a Pad       the pattern copied there (asks before replacing)
 //   Delete + Pad         the pattern cleared at once (17.1.4)
@@ -19,7 +21,9 @@
 //   Steps 1-8            (lights only) each column's sequence in its colour, the sequence in hand bright
 //   Note/Session or Back back to Play; Note/Session held peeks (the sequencer lets it go)
 #include "app/screens/common.h"
+#include "app/exports.h"
 #include "app/sequencer.h"
+#include "app/song_desk.h"
 #include "ui/seq_widgets.h"
 #include "melodee/model/scene_links.h"
 
@@ -63,6 +67,13 @@ public:
             // The playing pattern's pad again, while playing: off, as it is let go (unless a chain is made meanwhile).
             off_pending = cell_of(t, n) == ui::seq::Cell::Playing;
             if (!off_pending) seq.pick(t, n);
+            // Stopped, it plays at once, as on the Move: the transport starts, that pattern from its start (the
+            // wheel's playhead let go). An empty one is only picked, as the Move selects an empty slot. Playing, it
+            // waits for the bar, as above (Kerem, 2026-12-09). Not while a mixdown has the transport (MelodeeApp::act()).
+            if (!studio.playing() && !seq.pattern(t, n).empty() && !studio.song_desk().exports().busy()) {
+                seq.take_play_from();
+                studio.play();
+            }
             return true;
         }
         case Job::ChainPattern: // a pad held, then more of its row: a chain, in one hold
