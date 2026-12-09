@@ -512,6 +512,7 @@ void test_pages(app::MelodeeApp& melodee) {
     unsigned signature = project.signature;
     seqr.set_signature(-1);
     CHECK(project.signature == signature - 1 && project.bar_ticks() == 3 * 960);
+    CHECK(seqr.page_steps() == 12 && seqr.bars_shown() == "BAR 1"); // 3/4: a page a bar, not 16 steps across two
     seqr.set_signature(1);
     // The track's speed: x1 two up to x2 (x1/64 .. x4 in order, core model/pattern.h speeds), its patterns sent again.
     seqr.set_speed(2);

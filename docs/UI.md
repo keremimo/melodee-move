@@ -1122,7 +1122,9 @@ Arp, Plus and Minus the octave, Shift + Plus / Minus a scale degree
   Open, Spread) and KEY SHIFT move them. The rail names the chord played.
 - **The chord builder**: STORE CHORD with pads held takes their notes; the
   mode turns to Prog, the empty pads pulse, and the pad pressed next takes
-  the chord, saved as `Mine N` in `Melodee/Progressions`.
+  the chord, saved in `Melodee/Progressions`: into the progression it came
+  from when that is there, else as a new `Mine N` (one from another folder
+  is never changed), as Melodee does.
 - **Drums**: the pads play notes 36 up as a kit's do (pad 1 is 36), Plus and
   Minus move 16; the screen names the voice hit (a MIDI drum map's or
   General MIDI's name). **Two 4x4 banks in either pad layout** (Kerem,

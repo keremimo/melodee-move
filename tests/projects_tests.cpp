@@ -553,6 +553,8 @@ void test_track_colours() {
     app::PluginStates states;
     app::MoveExtras extras;
     extras.colour = ui::track_colours[4].bright;
+    extras.bypass[3] = 1;          // a module bypassed (Mute + push), kept with the project
+    extras.repeat_pressure[5] = 1; // Note Repeat's PRESSURE, kept per track
     project->tracks[5].colour = 7;
     auto bytes = app::project_file_bytes(*project, *bank, states, &extras);
     // An older build's: violet (the third track colour) on track 3, an index no track colour has on track 4, and azure
@@ -568,6 +570,7 @@ void test_track_colours() {
     CHECK(app::read_project_bytes(bytes, *read, *read_bank, states, &read_extras).empty());
     CHECK(read->tracks[5].colour == 7 && read->tracks[2].colour == 3 && read->tracks[3].colour == 0 && read->tracks[0].colour == 0);
     CHECK(read_extras.colour == extras.colour);
+    CHECK(read_extras.bypass[3] == 1 && read_extras.bypass[2] == 0 && read_extras.repeat_pressure[5] == 1 && read_extras.repeat_pressure[4] == 0);
     // Written again: TCOL alone holds them.
     auto again = app::project_file_bytes(*read, *read_bank, states, &read_extras);
     const std::string line = "track_colour";
