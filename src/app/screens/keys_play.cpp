@@ -8,13 +8,15 @@
 // turns its pages, each eight knobs on its sound (the track's pad 1):
 // ZONES (an instrument's: a zone picked, its tune and level) or TRIM (one
 // sample's region and loop), PLAY, AMP ENV, FILTER (with its envelope), ARP
-// and CHORD. Plus and Minus move the octave (Drums: 16 pads).
+// and CHORD. Plus and Minus move the octave (Drums: 16 pads). The knobs that
+// move the sound are its Motion lanes, as a kit pad's (knob_lane()).
 #include "app/instruments.h"
 #include "app/screens/edit_preview.h"
 #include "app/screens/note_pages.h"
 #include "app/screens/zones.h"
 #include "melodee/engine/command.h"
 #include "melodee/engine/sample_data.h"
+#include "melodee/model/pad_params.h"
 #include "melodee/model/scales.h"
 
 namespace app::screens {
@@ -178,6 +180,19 @@ public:
         }
     }
     std::string knob_owner() const override { return "KEYS"; }
+    // A page's knob as a Motion lane (recorded with Rec, locked on a held step, as a kit pad's): the sound's value it
+    // turns, pad 1's (melodee/model/pad_params.h), which the engine moves on a keygroup as on a kit pad. None where
+    // the knob sets how the track plays or the engine has no lane: ZONES and TRIM, MONO, MODE, GLIDE, the filter's
+    // TYPE, ARP and CHORD.
+    bool knob_lane(unsigned which, unsigned& param, unsigned& pad) const override {
+        const unsigned t = studio.track();
+        if (!studio.keys_sample(t)) return false; // nothing loaded: no knobs
+        int lane = sound_lane(Page(page_of[t]), which);
+        if (lane < 0) return false;
+        param = melodee::motion_pad_param(melodee::PadParam(lane));
+        pad = 0;
+        return true;
+    }
     // One sample's START, END and LOOP PT touched: the place close up under its value.
     std::string draw_knob_place(juce::Graphics& g, unsigned n, juce::Rectangle<int> area, bool fine) const override {
         const unsigned t = studio.track();
@@ -202,6 +217,20 @@ private:
     static std::string filter_name(melodee::PadFilter filter) {
         static const char* names[] {"OFF", "CLASSIC", "LP 12", "LP 24", "HP 12", "HP 24", "BP 12", "BP 24"};
         return names[unsigned(filter) % 8];
+    }
+    // The sound's value a page's knob turns (as turn() does) as a lane, a melodee::PadParam; -1: none.
+    static int sound_lane(Page page, unsigned n) {
+        using P = melodee::PadParam;
+        static constexpr P play[] {P::Pitch, P::Fine, P::Level, P::Pan, P::VelocitySense}; // then MONO, MODE, GLIDE
+        static constexpr P amp[] {P::Attack, P::Decay, P::Sustain, P::Release};
+        static constexpr P filter[] {P::FilterCutoff, P::FilterResonance, P::FilterAmount, // after TYPE
+                                     P::FilterAttack, P::FilterDecay, P::FilterSustain, P::FilterRelease};
+        switch (page) {
+        case Page::Play: return n < std::size(play) ? int(play[n]) : -1;
+        case Page::Amp: return n < std::size(amp) ? int(amp[n]) : -1;
+        case Page::Filter: return n >= 1 && n - 1 < std::size(filter) ? int(filter[n - 1]) : -1;
+        default: return -1;
+        }
     }
     static uint32_t end_of(const Sample& sample, const melodee::PadSound& sound) { return sound.end ? sound.end : sample.data->model_frames(); }
     static float fraction_of(const Sample& sample, uint32_t frame) { return float(frame) / float(std::max<uint32_t>(1, sample.data->model_frames())); }

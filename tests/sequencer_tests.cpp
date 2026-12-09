@@ -14,8 +14,11 @@
 #include "ui/track_style.h"
 #include "melodee/engine/arp.h"
 #include "melodee/engine/engine_info.h"
+#include "melodee/engine/sample_data.h"
 #include "melodee/model/generators.h"
 #include "melodee/model/pad_params.h"
+#include <array>
+#include <cmath>
 #include <filesystem>
 #include <iostream>
 #include <string>
@@ -967,12 +970,163 @@ void test_links() {
     CHECK(project.scene == 1 && project.tracks[1].in_scene[2] == 3 && project.tracks[0].in_scene[2] == melodee::scene_off);
 }
 
+// A keygroup's lanes (keys_play.cpp's knob_lane()): the knobs that move its sound are lanes of pad 1's values, as a
+// kit pad's (PLAY's tune, fine, level, pan and velocity, AMP ENV's four, FILTER's but its type); its settings none. A
+// step held + a knob locks one; a knob turned under Rec is written where the playhead is and plays back from the
+// top over the sound's own value; Mute + the knob's touch leaves it out, Delete + its touch clears it.
+void test_keys_lanes() {
+    const std::string folder = "build/test-samples-keys", home = "build/test-home-keys-lanes", tone = folder + "/tone.wav";
+    std::filesystem::remove_all(home);
+    std::filesystem::create_directories(home + "/Projects");
+    std::filesystem::create_directories(folder);
+    {   // a steady tone, longer than the bar its note is held over
+        melodee::SampleData sine;
+        sine.rate = 44100;
+        sine.frames = 4 * 44100;
+        sine.left.resize(sine.frames);
+        for (uint32_t n = 0; n < sine.frames; ++n) sine.left[n] = 0.5f * std::sin(6.2831853f * 220.0f * float(n) / 44100.0f);
+        sine.right = sine.left;
+        CHECK(melodee::write_wav(tone, sine).empty());
+    }
+    app::MelodeeApp melodee(folder, home, "build/test-no-modules");
+    Session session;
+    melodee.attach(session);
+    melodee.audio_opened(AudioFormat {});
+    CHECK(melodee.restore_now().empty());
+    auto& studio = melodee.studio();
+    auto& seqr = studio.sequencer();
+    constexpr unsigned t = 2; // track 3: a new project's 1 and 2 are a kit and a synth
+    {
+        std::lock_guard<std::mutex> guard(studio.lock);
+        CHECK(studio.new_track(t, app::TrackKind::Keys));
+        studio.select(t);
+        studio.jobs.push_back({tone, t, 0});
+    }
+    melodee.service();
+    Hands h {melodee};
+    CHECK(has(h.status(), "page=keys-play") && has(h.status(), "keys_page=1") && studio.keys_sample(t));
+    auto own = [&] { return studio.project().tracks[t].pads[0]; };
+    auto& p = seqr.pattern(t, seqr.number(t)); // a bar, one note held over it
+    p = melodee::Pattern {};
+    p.length = seqr.bar_ticks();
+    p.free = false;
+    p.add(note(0, 60, 100, p.length));
+    seqr.sync(t, seqr.number(t));
+
+    // Each page's knobs as the sequencer takes them: a lane of pad 1's values, or none.
+    using P = melodee::PadParam;
+    using Lanes = std::array<int, 8>;
+    auto lanes = [&] {
+        Lanes all {};
+        for (unsigned k = 0; k < 8; ++k) {
+            app::Sequencer::Lane lane;
+            all[k] = seqr.knob_lane(k, lane) && lane.pad == 0 ? melodee::pad_param_of(lane.param) : -1;
+        }
+        return all;
+    };
+    const Lanes none {-1, -1, -1, -1, -1, -1, -1, -1};
+    CHECK(lanes() == none); // TRIM: the region and the loop
+    h.press(Button::Shift);
+    h.wheel(1);
+    CHECK(has(h.status(), "keys_page=2"));
+    CHECK((lanes() == Lanes {int(P::Pitch), int(P::Fine), int(P::Level), int(P::Pan), int(P::VelocitySense), -1, -1, -1})); // not MONO, MODE, GLIDE
+    {
+        app::Sequencer::Lane tune;
+        CHECK(seqr.knob_lane(0, tune) && tune.name == "TUNE" && tune.low == -24 && tune.high == 24);
+    }
+    h.wheel(1);
+    CHECK((lanes() == Lanes {int(P::Attack), int(P::Decay), int(P::Sustain), int(P::Release), -1, -1, -1, -1}));
+    h.wheel(1);
+    CHECK((lanes() == Lanes {-1, int(P::FilterCutoff), int(P::FilterResonance), int(P::FilterAmount), int(P::FilterAttack),
+                             int(P::FilterDecay), int(P::FilterSustain), int(P::FilterRelease)})); // not TYPE
+    h.wheel(1);
+    CHECK(lanes() == none); // ARP
+    h.wheel(1);
+    CHECK(lanes() == none); // CHORD
+    h.wheel(-1);
+    h.wheel(-1);
+    h.release(Button::Shift);
+    CHECK(has(h.status(), "keys_page=4"));
+
+    // FILTER, a step held: knob 5 locks the filter envelope's attack (not the amp's) on the step, the sound left as it
+    // is; TYPE locks nothing. Delete + the knob's touch clears the lane.
+    const unsigned filter_attack = melodee::motion_pad_param(P::FilterAttack);
+    h.step_down(0);
+    h.knob(4, 30);
+    h.knob(0, 1);
+    h.step_up(0);
+    int value = -1;
+    CHECK_SAID(seq::lock_of(p, seq::step_span(p, 0), filter_attack, 0, value) && value == 30 && seq::locks_in(p, seq::step_span(p, 0)) == 1,
+               value << " motion=" << p.motion.size() << " " << h.status());
+    CHECK(p.events.size() == 1 && own().filter_attack == 0 && own().filter == melodee::PadFilter::Off);
+    h.with(Button::Delete, [&] { h.touch(4, true); h.touch(4, false); });
+    CHECK(p.motion.empty() && has(h.status(), "job=DeleteMotion"));
+    std::this_thread::sleep_for(std::chrono::milliseconds(320)); // Shift again: not its double press (Shift lock)
+    h.with(Button::Shift, [&] { h.wheel(-1); h.wheel(-1); });
+    CHECK(has(h.status(), "keys_page=2"));
+
+    // PLAY's LEVEL turned down under Rec, halfway through the bar: one point, where the playhead was.
+    const unsigned level = melodee::motion_pad_param(P::Level);
+    CHECK(own().level == 100);
+    h.button(Button::Play);
+    h.render(20);
+    h.button(Button::Rec);
+    h.render(2);
+    CHECK(has(h.status(), "rec=1 count_in=0"));
+    for (int n = 0; n < 2000 && studio.host().position_of(t) < 1800; ++n) h.render(1);
+    h.knob(2, -63);
+    h.knob(2, -63);
+    uint32_t at = 0;
+    for (const auto& m : p.motion)
+        if (m.on(level, 0)) { at = m.tick; CHECK(m.value == 0 && !m.lock()); }
+    CHECK_SAID(own().level == 0 && p.lane_points(level, 0) == 1 && at >= 1800 && at < 2000, at << " motion=" << p.motion.size());
+    h.button(Button::Rec);
+    h.button(Button::Play);
+    h.render(2);
+    CHECK(has(h.status(), "rec=0") && has(h.status(), "playing=0"));
+    h.knob(2, 50); // the sound's own level back, stopped: nothing written
+    h.knob(2, 50);
+    CHECK(own().level == 100 && p.lane_points(level, 0) == 1);
+
+    // Played from the top: the sound's own level up to the point, then the lane's (its glide done), silent.
+    auto pass = [&](int32_t& before, int32_t& after) {
+        before = after = 0;
+        h.button(Button::Play);
+        for (int block = 0, last = -1; block < 2000; ++block) {
+            h.out.fill(0);
+            melodee.render(h.in, h.out);
+            int now = studio.host().position_of(t);
+            if (now < last) break; // round to the top again
+            last = now;
+            int32_t peak = 0;
+            for (int32_t s : h.out) peak = std::max(peak, s == INT32_MIN ? INT32_MAX : std::abs(s));
+            if (now > 200 && now + 100 < int(at)) before = std::max(before, peak);
+            if (now > int(at) + 200 && now + 100 < int(p.length)) after = std::max(after, peak);
+        }
+        h.button(Button::Play);
+        h.render(2);
+    };
+    int32_t before = 0, after = 0;
+    pass(before, after);
+    CHECK_SAID(before > to_s32(0.02f) && after < before / 100, before << " " << after);
+    // Mute + LEVEL's touch: the lane left out, the sound's own level plays on past the point; again, back in.
+    h.with(Button::Mute, [&] { h.touch(2, true); h.touch(2, false); });
+    CHECK(seqr.lane_off(t, seqr.number(t), level, 0) && has(h.status(), "job=ToggleMotion"));
+    pass(before, after);
+    CHECK_SAID(before > to_s32(0.02f) && after > before / 2, before << " " << after);
+    h.with(Button::Mute, [&] { h.touch(2, true); h.touch(2, false); });
+    CHECK(!seqr.lane_off(t, seqr.number(t), level, 0));
+    h.with(Button::Delete, [&] { h.touch(2, true); h.touch(2, false); });
+    CHECK(p.motion.empty() && own().level == 100);
+}
+
 } // namespace
 
 int main() {
     test_edits();
     test_app();
     test_links();
+    test_keys_lanes();
     std::cout << "sequencer-tests: " << checks - failures << " of " << checks << " checks passed\n";
     return failures ? 1 : 0;
 }

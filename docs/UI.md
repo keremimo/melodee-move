@@ -1106,7 +1106,11 @@ Arp, Plus and Minus the octave, Shift + Plus / Minus a scale degree
   drawn), **FILTER** (type, cutoff, resonance, envelope amount, and the
   filter envelope's four stages), then **ARP** and **CHORD**. Melodee's
   TUNE and FILT ENV pages fold into PLAY and FILTER: the Move has eight
-  knobs where the MPC has three.
+  knobs where the MPC has three. The knobs that move the sound (PLAY's
+  tune, fine, level, pan and velocity, AMP ENV's four, FILTER's all but the
+  type) are its lanes, as a kit pad's: recorded as motion under Rec, locked
+  on a held step. ZONES and TRIM (the zones' trims, the region, the loop),
+  mono, play mode, glide, the filter's type, ARP and CHORD are not lanes.
 - **ARP** (every note track's page): on, mode (Up, Down, Up-down, Random,
   Order), rate (1/4 to 1/64T), octaves, gate, hold. Shift + Step 11 opens
   the Move's Repeat and Arp, whose Arp styles turn the same arpeggiator on.
