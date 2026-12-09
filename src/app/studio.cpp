@@ -2275,7 +2275,7 @@ void Studio::loop_pads(bool shown, bool free) {
     loop_desk->pads_shown.store(shown, std::memory_order_relaxed);
     loop_desk->pads_free.store(free, std::memory_order_relaxed);
     loop_desk->pads_shift.store(shift, std::memory_order_relaxed);
-    loop_desk->pads_bank.store(int(current().last_pad / 16 % 2), std::memory_order_relaxed);
+    loop_desk->pads_bank.store(int(current().last_pad / 16), std::memory_order_relaxed); // the last pad's bank, A-H
 }
 
 std::string Studio::load_now(const std::string& file, unsigned at) {

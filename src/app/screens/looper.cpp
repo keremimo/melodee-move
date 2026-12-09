@@ -164,7 +164,7 @@ void loop_pads(const Studio& studio, move::Lights& lights, const std::array<bool
     auto kind = studio.kind();
     auto colour = studio.colour_of(studio.track());
     const auto& track = studio.current();
-    unsigned bank = track.last_pad / 16 % 2;
+    unsigned bank = track.last_pad / 16; // any of the eight, as Play's
     for (unsigned at = 0; at < 16; ++at) {
         unsigned pad = physical_pad(LoopDesk::track_pad(at, layout), layout);
         uint8_t shown = colour::off;
@@ -243,7 +243,7 @@ public:
         }
         case Job::PlayPad: { // the track's 16 on a kit: the pad played becomes the last pad
             auto at = looper_pad(unsigned(use.index));
-            if (studio.kind() == TrackKind::Kit && at.track >= 0) studio.select_pad(studio.current().last_pad / 16 % 2 * 16 + unsigned(at.track));
+            if (studio.kind() == TrackKind::Kit && at.track >= 0) studio.select_pad(studio.current().last_pad / 16 * 16 + unsigned(at.track));
             return true;
         }
         case Job::PlayNote: return true;
@@ -523,7 +523,8 @@ public:
                 studio.close();
             } else {
                 desk.set_on(false);
-                studio.home();
+                studio.close(); // the question,
+                studio.close(); // then the sheet: the Looper's OFF page, as LOOPER OFF with nothing held lands
             }
             return true;
         case Job::Back: studio.close(); return true; // no
