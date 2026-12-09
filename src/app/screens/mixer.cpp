@@ -240,7 +240,7 @@ void track_steps(const Studio& studio, move::Lights& lights) {
     for (unsigned t = 0; t < move::step_count; ++t) {
         const auto& mix = studio.project().tracks[t].mix;
         lights.step(t, studio.kind(t) == TrackKind::Empty ? move::colour::off : t == studio.track() ? move::colour::white
-                     : mix.solo ? move::colour::blue : mix.mute ? move::colour::dark_grey : ui::track_colour(t).bright);
+                     : mix.solo ? move::colour::blue : mix.mute ? move::colour::dark_grey : studio.colour_of(t).bright);
     }
 }
 
@@ -784,11 +784,11 @@ public:
         play_lights(studio, lights);
         const auto& k = studio.project().knob_fx;
         for (unsigned t = 0; t < move::step_count; ++t)
-            lights.step(t, studio.kind(t) == TrackKind::Empty ? move::colour::off : k.track_on(t) ? ui::track_colour(t).bright : ui::track_colour(t).dim);
+            lights.step(t, studio.kind(t) == TrackKind::Empty ? move::colour::off : k.track_on(t) ? studio.colour_of(t).bright : studio.colour_of(t).dim);
         if (studio.kind() == TrackKind::Kit) {
             const auto& track = studio.current();
             for (unsigned at = 0; at < pad_count; ++at)
-                lights.pad(physical_pad(uint8_t(at), pad_layout()), k.pad_on(studio.track(), at) ? move::colour::white : track.pads[at].used() ? ui::track_colour(studio.track()).dim : move::colour::off);
+                lights.pad(physical_pad(uint8_t(at), pad_layout()), k.pad_on(studio.track(), at) ? move::colour::white : track.pads[at].used() ? studio.colour_of(studio.track()).dim : move::colour::off);
         }
         lights.button(move::Button::Back, move::white_dim);
         lights.button(move::Button::Mute, k.bypass ? move::white_bright : move::white_dim);

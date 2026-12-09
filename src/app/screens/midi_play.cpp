@@ -122,14 +122,7 @@ public:
         key_pads(studio, lights, held, last_lit()); // Keys and Drums alike, as Keys & Scale lays them out
         steps_playhead(studio, lights);
         for (auto button : {Button::Left, Button::Right, Button::Loop, Button::Menu}) lights.button(button, 0);
-        if (drums()) {
-            lights.button(Button::Up, studio.current().bank + 2u < melodee::sampler_pads / 16 ? white_dim : 0);
-            lights.button(Button::Down, studio.current().bank > 0 ? white_dim : 0);
-        } else {
-            int octave = studio.octave(studio.track());
-            lights.button(Button::Up, octave < highest_octave ? white_dim : 0);
-            lights.button(Button::Down, octave > lowest_octave ? white_dim : 0);
-        }
+        octave_or_bank_lights(studio, lights, lowest_octave, highest_octave);
         lights.button(Button::Back, 0);
     }
 

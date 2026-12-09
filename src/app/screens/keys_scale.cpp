@@ -253,7 +253,7 @@ public:
         }
     }
     void lights(move::Lights& lights) override {
-        auto colour = ui::track_colour(studio.track());
+        auto colour = studio.colour_of(studio.track());
         const auto& track = studio.current();
         bool on = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() / 250 % 2;
         for (unsigned at = 0; at < pad_count; ++at) {

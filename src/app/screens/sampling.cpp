@@ -117,11 +117,11 @@ public:
         auto& s = sampling();
         bool pulse = pulse_on();
         const auto& kit = studio.current();
-        auto colour = ui::track_colour(studio.track());
+        auto colour = studio.colour_of(studio.track());
         if (s.pads_play_source()) { // the pads are the source's: its notes, or the kit
             unsigned source = s.input.source == InputSource::Track ? s.input.track : studio.track();
             auto kind = studio.kind(source);
-            auto source_colour = ui::track_colour(source).bright;
+            auto source_colour = studio.colour_of(source).bright;
             for (unsigned at = 0; at < pad_count; ++at) {
                 if (kind == TrackKind::Kit) { // kit pad `at`, where the pad layout puts it
                     lights.pad(physical_pad(uint8_t(at), pad_layout()), studio.project().tracks[source].pads[at].used() ? source_colour : colour::off);
@@ -378,7 +378,7 @@ public:
         auto& s = studio.sampling();
         if (!s.recall_waiting && Clock::now() > shown_until) { studio.close(); return; }
         const auto& kit = studio.current();
-        auto colour = ui::track_colour(studio.track());
+        auto colour = studio.colour_of(studio.track());
         for (unsigned at = 0; at < pad_count; ++at)
             lights.pad(physical_pad(uint8_t(at), pad_layout()), int(at) == s.recall_pad ? move::colour::white : kit.pads[at].used() ? colour.dim : move::colour::off);
         lights.button(move::Button::Back, move::white_dim);

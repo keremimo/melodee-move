@@ -97,7 +97,7 @@ public:
         for (unsigned number = 0; number < pad_count; ++number) { // a pattern on the pad of its number in the layout
             unsigned p = bank * bank_size + number, pad = physical_pad(uint8_t(number), layout);
             bool notes = with[p / 64] >> (p % 64) & 1, lit = chosen[p / 64] >> (p % 64) & 1;
-            uint8_t colour = notes ? ui::track_colour(track).dim : colour::off;
+            uint8_t colour = notes ? studio.colour_of(track).dim : colour::off;
             if (progress.busy) {
                 if (progress.is_done(p)) colour = ice();
                 else if (int(p) == progress.pattern) colour = blink ? ice() : colour::white;

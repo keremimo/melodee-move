@@ -106,7 +106,7 @@ public:
         if (auto* play = studio.screen(home_screen(studio.kind())); play && play != this) play->lights(lights); // the pads as they play
         auto& seq = studio.sequencer();
         auto& p = seq.pattern();
-        auto colour = ui::track_colour(studio.track());
+        auto colour = studio.colour_of(studio.track());
         unsigned bars = seq::bars_of(p, seq.bar_ticks());
         unsigned from = seq.loop_from(studio.track(), seq.number(studio.track())) & 0xffff;
         int playing = playing_bar();

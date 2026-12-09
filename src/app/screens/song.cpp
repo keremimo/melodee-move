@@ -162,7 +162,7 @@ public:
             uint8_t colour = colour::off;
             if (clip >= 0) {
                 const auto& c = song.clips[size_t(clip)];
-                colour = c.muted ? colour::dark_grey : bar == c.bar ? ui::track_colour(t).bright : ui::track_colour(t).dim;
+                colour = c.muted ? colour::dark_grey : bar == c.bar ? studio.colour_of(t).bright : studio.colour_of(t).dim;
             }
             if (int(bar) == play_bar && clip < 0) colour = colour::very_dark_green;
             if (int(bar) == play_bar && clip >= 0) colour = colour::green;
@@ -174,7 +174,7 @@ public:
         for (unsigned step = 0; step < step_count; ++step) {
             unsigned bar = steps + step;
             bool looped = song.looping() && bar >= song.loop_start && bar < song.loop_end;
-            uint8_t colour = looped ? ui::track_colour(track).bright : desk.clip_at(track, bar) >= 0 ? ui::track_colour(track).dim : colour::off;
+            uint8_t colour = looped ? studio.colour_of(track).bright : desk.clip_at(track, bar) >= 0 ? studio.colour_of(track).dim : colour::off;
             if (int(bar) == play_bar) colour = colour::green;
             if (bar == desk.cursor) colour = colour::white;
             lights.step(step, colour);

@@ -134,6 +134,23 @@ inline std::string note_page_right(const Studio& studio, unsigned t, NotePage pa
     }
 }
 
+// Plus and Minus lit where octave_or_bank() below still goes: the octave, or on
+// Drums the bank of 16.
+inline void octave_or_bank_lights(const Studio& studio, move::Lights& lights, int lowest_octave, int highest_octave) {
+    const auto& track = studio.current();
+    bool up, down;
+    if (keys_mode(track) == KeysMode::Drums) {
+        up = track.bank + 1u < keys_bank_count(track);
+        down = track.bank > 0;
+    } else {
+        int octave = studio.octave(studio.track());
+        up = octave < highest_octave;
+        down = octave > lowest_octave;
+    }
+    lights.button(move::Button::Up, up ? move::white_dim : 0);
+    lights.button(move::Button::Down, down ? move::white_dim : 0);
+}
+
 // Plus / Minus on a note track: the octave, as the Move's; on Drums, 16 pads
 // (as a kit's banks). What it did, to say.
 inline std::string octave_or_bank(Studio& studio, int way, int lowest_octave, int highest_octave) {
@@ -177,7 +194,7 @@ inline std::string lowest_note(const Studio& studio) {
 
 // A note track's pads lit as Keys & Scale has them (app/keys.h), held ones white.
 inline void key_pads(const Studio& studio, move::Lights& lights, const std::array<bool, pad_count>& held, int last_pad = -1) {
-    auto colour = ui::track_colour(studio.track());
+    auto colour = studio.colour_of(studio.track());
     const auto& track = studio.current();
     for (unsigned at = 0; at < pad_count; ++at)
         lights.pad(at, pad_light(pad_notes(studio.project(), track, at, studio.key_shift(studio.track())), track, colour.bright, colour.dim, held[at], int(at) == last_pad));

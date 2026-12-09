@@ -87,6 +87,11 @@ public:
         return {"TEMPO", text, (studio.tempo() - 300) / 2700.0f};
     }
     std::string knob_owner() const override { return "TMPO"; }
+    void lights(move::Lights& lights) override {
+        Setting::lights(lights);
+        lights.button(move::Button::Left, move::white_dim);  // < HALF
+        lights.button(move::Button::Right, move::white_dim); // DOUBLE >
+    }
 
 private:
     bindings::Job again() const override { return bindings::Job::Tempo; }

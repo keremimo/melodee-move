@@ -104,11 +104,9 @@ public:
         if (track && track->module) key_pads(studio, lights, held); // as Keys & Scale lays them out (app/keys.h)
         else for (unsigned at = 0; at < pad_count; ++at) lights.pad(at, move::colour::off);
         steps_playhead(studio, lights);
-        int octave = studio.octave(studio.track());
         // Left / Right (bars), Loop (Loop Mode) and Note/Session (Patterns) wait for wave 2.
         for (auto button : {Button::Left, Button::Right, Button::Loop, Button::Menu}) lights.button(button, 0);
-        lights.button(Button::Up, octave < highest_octave ? white_dim : 0);
-        lights.button(Button::Down, octave > lowest_octave ? white_dim : 0);
+        octave_or_bank_lights(studio, lights, lowest_octave, highest_octave);
         lights.button(Button::Back, note_shown >= 0 ? white_dim : 0);
     }
 

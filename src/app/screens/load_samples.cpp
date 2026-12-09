@@ -158,7 +158,9 @@ public:
             return;
         }
         std::string tag = list == List::Starred ? "STAR" : list == List::Recent ? "RCNT" : place < 0 ? "FROM" : places[size_t(place)].tag;
-        ui::rail(g, "LOAD", pad_label(studio.pad()), !studio.jobs.empty() ? "..." : tag);
+        // Where the file goes: the pad, or on an audio track its pattern's take.
+        auto into = studio.kind() == TrackKind::Audio ? pattern_name(studio.current().pattern) : pad_label(studio.pad());
+        ui::rail(g, "LOAD", into, !studio.jobs.empty() ? "..." : tag);
         if (entries.empty()) {
             move::draw_text_centred(g, ui::content_x, 22, ui::content_width, list == List::None ? "NO SOUND FILES" : "NONE YET");
             ui::detail(g, upper(fs::path(folder).filename().string()).substr(0, 16));

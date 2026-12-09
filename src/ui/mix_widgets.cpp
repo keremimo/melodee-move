@@ -54,7 +54,9 @@ void strips(juce::Graphics& g, juce::Rectangle<int> area, const std::vector<Stri
         g.setColour(on);
         if (k == selected) g.fillRect(x, label_y - 1, w - 1, move::glyph_height + 1);
         g.setColour(k == selected ? off : on);
-        move::draw_text_centred(g, x, label_y, w - 1, s.label.substr(0, size_t(std::max(1, (w - 1) / move::glyph_advance))));
+        // As many glyphs as fit: the last one needs no gap after it ("10" in 11 pixels).
+        int fits = (w - 1 + move::glyph_advance - move::glyph_width) / move::glyph_advance;
+        move::draw_text_centred(g, x, label_y, w - 1, s.label.substr(0, size_t(std::max(1, fits))));
         g.setColour(on);
         if (!s.used) { g.fillRect(x + w / 2 - 1, floor, 1, 1); continue; }
         int meter_w = w >= 9 ? 2 : 1, bar_w = std::max(2, w - meter_w - 3);

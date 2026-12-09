@@ -15,7 +15,7 @@ namespace app::screens {
 // 2026-11-20: dim, with a flare as it sounds).
 inline uint8_t pad_colour(const Studio& studio, const melodee::PadSound& sound, bool bright) {
     if (!sound.colour) {
-        auto colour = ui::track_colour(studio.track());
+        auto colour = studio.colour_of(studio.track());
         return bright ? colour.bright : colour.dim;
     }
     uint32_t rgb = melodee::full_colour(sound.colour);
@@ -48,7 +48,7 @@ inline void kit_pads(const Studio& studio, move::Lights& lights, int blinking = 
         if (kit < 0) { // a pitch: the right bank, MPC style
             unsigned pitch = logical_pad(uint8_t(at), PadLayout::Banks) - 16;
             bool root = melodee::level_scale_step(studio.project(), pitch) % 12 == 0;
-            lights.pad(at, root ? ui::track_colour(studio.track()).bright : colour::light_grey);
+            lights.pad(at, root ? studio.colour_of(studio.track()).bright : colour::light_grey);
             continue;
         }
         const auto& sound = track.pads[unsigned(kit)];

@@ -1317,7 +1317,7 @@ void Sequencer::lights_steps(move::Lights& lights, Clock::time_point) {
     auto& p = pattern();
     unsigned steps = page_steps(), first = page() * steps;
     int lane = lane_key();
-    auto colour = ui::track_colour(studio.track());
+    auto colour = studio.colour_of(studio.track());
     int position = studio.playing() ? studio.host().position_of(studio.track()) : -1;
     int playing_step = position >= 0 ? int(unsigned(position) / std::max(1u, p.q())) : -1;
     // A held step's locks: red from it to where they end (14.2.4).

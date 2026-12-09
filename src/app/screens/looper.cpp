@@ -162,7 +162,7 @@ void loop_pads(const Studio& studio, move::Lights& lights, const std::array<bool
     // The right 16: a kit's bank of 16 (the last pad's), each with a sample in
     // the track's colour, the last white; a note track 16 notes up from C.
     auto kind = studio.kind();
-    auto colour = ui::track_colour(studio.track());
+    auto colour = studio.colour_of(studio.track());
     const auto& track = studio.current();
     unsigned bank = track.last_pad / 16 % 2;
     for (unsigned at = 0; at < 16; ++at) {

@@ -34,10 +34,8 @@ public:
         using namespace move;
         key_pads(studio, lights, held); // as Keys & Scale lays them out (app/keys.h)
         steps_playhead(studio, lights);
-        int octave = studio.octave(studio.track());
         for (auto button : {Button::Left, Button::Right, Button::Loop, Button::Menu, Button::Back}) lights.button(button, 0);
-        lights.button(Button::Up, octave < highest_octave ? white_dim : 0);
-        lights.button(Button::Down, octave > lowest_octave ? white_dim : 0);
+        octave_or_bank_lights(studio, lights, lowest_octave, highest_octave);
     }
 
 protected:
