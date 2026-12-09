@@ -1061,7 +1061,12 @@ public:
         default: return false;
         }
     }
-    void lights(move::Lights& lights) override { lights.button(move::Button::Back, move::white_dim); }
+    void lights(move::Lights& lights) override {
+        // The pads still punch under this sheet (Pad FX stays below it): its pads and kept steps, without its bank buttons (Up, Down), which do nothing here.
+        if (auto* punches = studio.screen("pad-fx")) punches->lights(lights);
+        for (auto b : {move::Button::Up, move::Button::Down}) lights.button(b, 0);
+        lights.button(move::Button::Back, move::white_dim);
+    }
     void draw(juce::Graphics& g) override {
         const auto& p = studio.project();
         ui::rail(g, "OPT", "", "PFX");

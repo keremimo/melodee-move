@@ -522,6 +522,8 @@ it (`src/app/screens/device_fx.*`, `mixer.cpp`), the logic in
   the take in the pattern playing (KEPT), Delete + a pad takes that
   punch's kept ones out; Shift + push its options: latch, master or track,
   quantize, tail.
+  The options sheet keeps the pads punching and lit as on Pad FX (with the
+  kept steps), Back lit; the wheel turns and pushes its rows.
 - **Flex Beat**: pads 1-16, pad 1 Empty; knob 1 One Shot or Loop, knob 2
   its mix, knob 3 quantize.
 - **Mute + a kit pad** mutes the pad (dim white), as on the Move;

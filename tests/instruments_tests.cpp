@@ -732,6 +732,27 @@ void test_screens() {
         std::lock_guard<std::mutex> guard(studio.lock);
         CHECK(studio.project().tracks[1].params[melodee::plugin_track::Macro1] == 0);
     }
+    // Bypass (Mute + push on the module's item) is an undo step: Undo brings the module back, Shift + Undo bypasses it
+    // again (be5e59c; saved with the project, projects_tests).
+    {
+        auto bypassed = [&] {
+            std::lock_guard<std::mutex> guard(studio.lock);
+            auto* track = studio.module_track(1);
+            return track && track->player.bypassed.load();
+        };
+        CHECK(!bypassed());
+        cc(button_cc(Button::Mute), 127);
+        button(Button::MainPush);
+        cc(button_cc(Button::Mute), 0);
+        CHECK(bypassed());
+        button(Button::Undo);
+        CHECK(!bypassed());
+        shifted([&] { button(Button::Undo); });
+        CHECK(bypassed());
+        button(Button::Undo); // back off, as the rest of the test finds it (the level's step is still there)
+        CHECK(!bypassed());
+        CHECK(std::abs(level() - (before - 0.1)) < 1e-6);
+    }
     // Its pages (the push; Schwung's page code), on to the last, Module: in,
     // its fourth row, Auto Sample (Melodee's, after Schwung's Add to List,
     // Swap and Remove).
