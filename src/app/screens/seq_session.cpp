@@ -75,6 +75,8 @@ public:
             if (copied < 0) { copied_track = int(t); copied = int(n); studio.say("PATTERN " + std::to_string(n + 1) + " COPIED"); return true; }
             target_track = t;
             target = n;
+            asked_track = copied_track; // the question's: Copy may be let go before its answer
+            asked = copied;
             if (!seq.pattern(t, n).empty()) { studio.push("session-copy"); return true; }
             seq.copy_pattern(unsigned(copied_track), unsigned(copied), t, n);
             studio.say("PASTED ON " + std::to_string(n + 1));
@@ -191,6 +193,7 @@ public:
     unsigned first_shown() const { return first; }
     // For the copy question.
     int copied_track = -1, copied = -1;
+    int asked_track = -1, asked = -1; // the pattern the replace question copies
     unsigned target_track = 0, target = 0;
 
 private:
@@ -230,12 +233,13 @@ class SessionCopy final : public Screen {
 public:
     using Screen::Screen;
     bindings::Screen screen_kind() const override { return bindings::Screen::List; }
+    bool asks() const override { return true; }
     bool job(Job job, const bindings::Use&) override {
         auto* session = dynamic_cast<Session*>(studio.screen("session"));
         switch (job) {
         case Job::ListPush:
-            if (session && session->copied >= 0) {
-                studio.sequencer().copy_pattern(unsigned(session->copied_track), unsigned(session->copied), session->target_track, session->target);
+            if (session && session->asked >= 0) {
+                studio.sequencer().copy_pattern(unsigned(session->asked_track), unsigned(session->asked), session->target_track, session->target);
                 studio.say("PATTERN REPLACED");
             }
             studio.close();
@@ -248,11 +252,11 @@ public:
     void draw(juce::Graphics& g) override {
         auto* session = dynamic_cast<Session*>(studio.screen("session"));
         if (!session) return;
-        unsigned from = unsigned(std::max(0, session->copied)) + 1, to = session->target + 1;
+        unsigned from = unsigned(std::max(0, session->asked)) + 1, to = session->target + 1;
         ui::rail(g, "COPY", std::to_string(from), "> " + std::to_string(to));
         move::draw_text(g, ui::content_x + 2, 4, "PATTERN " + std::to_string(from) + " TO " + std::to_string(to));
         auto notes = studio.sequencer().pattern(session->target_track, session->target).events.size();
-        move::draw_text(g, ui::content_x + 2, 18, std::to_string(to) + " HAS " + std::to_string(notes) + " NOTES:");
+        move::draw_text(g, ui::content_x + 2, 18, std::to_string(to) + " HAS " + std::to_string(notes) + (notes == 1 ? " NOTE:" : " NOTES:"));
         move::draw_text(g, ui::content_x + 2, 28, "REPLACE THEM?");
         ui::detail(g, "PUSH YES", "BACK NO");
     }

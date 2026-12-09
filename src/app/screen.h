@@ -36,6 +36,9 @@ public:
     // a browser Browser. It may change with what the screen shows (a
     // module's menu is a List, its own page a Canvas).
     virtual bindings::Screen screen_kind() const { return bindings::Screen::Play; }
+    // A question (yes / no): the wheel's push is its yes whatever is still held
+    // from asking (Delete, Copy, a track button: MelodeeApp::act()).
+    virtual bool asks() const { return false; }
     // A job of the bindings table (src/app/bindings.h), the control's use
     // and where it came from. The app takes the jobs that are the same
     // everywhere (the track buttons, Play, the volume knob, typing); the

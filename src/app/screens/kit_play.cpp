@@ -379,6 +379,7 @@ class CopyPad final : public Screen {
 public:
     using Screen::Screen;
     bindings::Screen screen_kind() const override { return bindings::Screen::List; }
+    bool asks() const override { return true; }
     bool job(bindings::Job job, const bindings::Use&) override {
         using bindings::Job;
         switch (job) {

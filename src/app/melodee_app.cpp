@@ -323,8 +323,15 @@ void MelodeeApp::act(const bindings::Use& use) {
     bool turn = use.gesture == Gesture::Turn && use.control != Control::PadPressure;
     if (use.control != Control::PadPressure && gesture_open && !(turn && gesture_control == use.control && gesture_index == use.index))
         close_gesture();
-    if (!row || row->job == bindings::Job::Nothing) return;
-    auto job = row->job;
+    auto job = row ? row->job : bindings::Job::Nothing;
+    // A question (Screen::asks()): the wheel's push is its yes whatever is still held from
+    // asking (Delete + push is RemoveEffect's otherwise, the question's no); and the pad asked
+    // about, pressed again where nothing else names it (Delete held on a synth, an empty track).
+    if (Screen* asking = studio.top(); asking && asking->asks() && use.gesture == Gesture::Press &&
+        (use.control == Control::WheelPush || (job == bindings::Job::Nothing && use.control == Control::Pad && asking->id() == "question" &&
+                                               studio.asked.pad >= 0 && use.index == studio.asked.pad)))
+        job = bindings::Job::ListPush;
+    if (job == bindings::Job::Nothing) return;
     last_job = job;
     std::string name = (turn && gesture_open) || job == bindings::Job::Undo || job == bindings::Job::Redo ? std::string() : step_name(job, use);
     if (studio.opening && job != bindings::Job::MainVolume) return; // a project opening: presses wait (the Loading sheet)

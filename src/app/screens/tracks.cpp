@@ -45,7 +45,7 @@ public:
         if (job == Job::ClearTrack) {
             if (!used) return true;
             pending_from = pending_to = int(t);
-            studio.open("delete-track");
+            studio.push("delete-track"); // over the sixteen, latched or held: its answer comes back to them
             return true;
         }
         if (job == Job::MoveTrack) { // Melodee's Move: a track, then where it goes; one there trades places
@@ -66,7 +66,7 @@ public:
             pending_from = copy_from;
             pending_to = int(t);
             copy_from = -1;
-            if (used) studio.open("copy-track"); // asks first: it has something
+            if (used) studio.push("copy-track"); // asks first: it has something
             else copy();
             return true;
         }
@@ -172,6 +172,7 @@ public:
     Confirm(Studio& studio, bool deleting) : Screen(studio), deleting(deleting) {}
 
     bindings::Screen screen_kind() const override { return bindings::Screen::Tracks; }
+    bool asks() const override { return true; }
     bool job(bindings::Job job, const bindings::Use& use) override {
         using bindings::Job;
         switch (job) {
