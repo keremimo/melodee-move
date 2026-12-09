@@ -71,13 +71,13 @@ void midi_page(juce::Graphics& g, const char* page, const char* title, const std
 std::vector<Screen> midi_screens() {
     return {
         {"midi-device", "MIDI TRACK, DEVICE: CHANNEL, DELAY", [](juce::Graphics& g) {
-            midi_page(g, "1/9", "DEVICE  USB MIDI", {"CHAN", "DLY"}, {"2", "-12"}, "OUT C3 100", "2.3");
+            midi_page(g, "1/10", "DEVICE  USB MIDI", {"CHAN", "DLY"}, {"2", "-12"}, "OUT C3 100", "2.3");
         }},
         {"midi-program", "PROGRAM: BANK, PROGRAM, THIS PATTERN'S", [](juce::Graphics& g) {
-            midi_page(g, "2/9", "PROGRAM", {"MSB", "LSB", "PROG", "PAT"}, {"OFF", "OFF", "12", "TRK"}, "SENT AT LAUNCH");
+            midi_page(g, "2/10", "PROGRAM", {"MSB", "LSB", "PROG", "PAT"}, {"OFF", "OFF", "12", "TRK"}, "SENT AT LAUNCH");
         }},
         {"midi-cc", "CC 1-8: EIGHT SLOTS, RECORDED AS MOTION", [](juce::Graphics& g) {
-            midi_page(g, "3/9", "CC 1-8", {"CC74", "CC71", "MOD", "CC73", "CC72", "N300", "BEND", "SLOT"},
+            midi_page(g, "3/10", "CC 1-8", {"CC74", "CC71", "MOD", "CC73", "CC72", "N300", "BEND", "SLOT"},
                       {"64", "30", "0", "12", "88", "512", "0", "-"}, "SHIFT+KNOB: SENDS");
         }},
         {"midi-slot", "SHIFT + KNOB 1: WHAT IT SENDS", [](juce::Graphics& g) {
@@ -91,16 +91,25 @@ std::vector<Screen> midi_screens() {
             detail(g, "SHIFT: ADDRESS");
         }},
         {"midi-express", "EXPRESS: BEND, PAD PRESSURE OUT", [](juce::Graphics& g) {
-            midi_page(g, "6/9", "EXPRESS", {"BEND", "PRES"}, {"0", "POLY"}, "PRESSURE: POLY AT");
+            midi_page(g, "6/10", "EXPRESS", {"BEND", "PRES"}, {"0", "POLY"}, "PRESSURE: POLY AT");
         }},
         {"midi-pads", "PADS: DRUMS, THE LAST PAD'S NOTE", [](juce::Graphics& g) {
-            midi_page(g, "7/9", "PADS  A02 SNARE", {"LAYT", "NOTE"}, {"DRUM", "38"}, "GENERAL MIDI");
+            midi_page(g, "7/10", "PADS  A02 SNARE", {"LAYT", "NOTE"}, {"DRUM", "38"}, "GENERAL MIDI");
         }},
         {"midi-audio", "AUDIO: THE JUNO BACK ON LINE IN", [](juce::Graphics& g) {
-            midi_page(g, "8/9", "AUDIO  LINE IN", {"IN", "MON", "LVL"}, {"L+R", "ON", "-6"}, "STRIP, FX, SENDS");
+            midi_page(g, "8/10", "AUDIO  LINE IN", {"IN", "MON", "LVL"}, {"L+R", "ON", "-6"}, "STRIP, FX, SENDS");
         }},
         {"midi-sysex", "SYSEX: A .SYX, KNOB 3 UP SENDS", [](juce::Graphics& g) {
-            midi_page(g, "9/9", "SYSEX  3 OF 7", {"FILE", "LOAD", "SEND"}, {"JUNO", "ON", "UP"}, "JUNO106.SYX", "42%");
+            midi_page(g, "9/10", "SYSEX  3 OF 7", {"FILE", "LOAD", "SEND"}, {"JUNO", "ON", "UP"}, "JUNO106.SYX", "42%");
+        }},
+        // The last page (the rail's four letters: "10" alone): the Juno into a keygroup program, as a module's Module
+        // page has it (instruments.png, auto-sheet-2: its INPUT and meter on the sheet's second page).
+        {"midi-instrument", "INSTRUMENT: PUSH, AUTO SAMPLE THE JUNO", [](juce::Graphics& g) {
+            rail(g, "MIDI", "3", "10");
+            items(g, {"JUNO", "PAD", "FX1", "FX2"}, 0);
+            move::draw_text(g, content_x + 1, 11, "INSTRUMENT");
+            list(g, content(21, 9), {"AUTO SAMPLE"}, 0, 1);
+            detail(g, "PUSH: AUTO SAMPLE");
         }},
         {"midi-sounds", "PUSH ON THE SOUND: SOUNDS, LOAD AS IT TURNS", [](juce::Graphics& g) {
             rail(g, "LOAD", "3", "SND");

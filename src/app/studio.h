@@ -596,14 +596,28 @@ public:
     // is Melodee's own, else as a new "Mine N". Empty on success.
     std::string store_chord(unsigned track, unsigned index, const std::vector<int>& keys);
     std::string progressions_folder() const; // <home>/Progressions: Melodee's own
-    // The auto sampler (app/auto_sampler.h) on a module track: the check,
-    // then (`sample`) the program, which goes on the first empty track as a
-    // keygroup track with the module track's patterns and mix. Empty on
+    // The auto sampler (app/auto_sampler.h) on a module track, or on a MIDI
+    // track its instrument outside (played over the track's MIDI, heard at
+    // its INPUT in real time; the transport stopped first): the check, then
+    // (`sample`) the program, which goes on the first empty track as a
+    // keygroup track with the source track's patterns and mix. Empty on
     // success (started).
     std::string auto_sample(unsigned track, const melodee::AutoSampleSettings& settings, bool sample);
     AutoSampler& auto_sampler() { return *sampler; }
     std::string keygroups_folder() const; // <home>/Samples/Keygroups, as Melodee keeps them
     int auto_sampled = -1;                // the track the last program went on
+    // MIDI thread (lights()): an instrument outside's notes, each once the
+    // input has reached its frame; its job called off when the sequencer
+    // starts (it would play the instrument too).
+    void auto_sample_pump();
+    // A MIDI track's INPUT as the engine's input source (melodee::InputSource):
+    // AUDIO's L, R or both of the line in; -1 none (NONE, or not a MIDI track).
+    int midi_input(unsigned track) const;
+    // The input the auto sampler has the engine hear, Sampling's own source
+    // set aside (Sampling::tick()): the MIDI track's INPUT while its job runs
+    // or its sheet is in view (auto_listening). -1: none.
+    int auto_input() const;
+    int auto_listening = -1; // the MIDI track whose INPUT the AUTO SAMPLE sheet in view listens to
     // `melodee-autosample` as Melodee takes it (MELODEE.md, Print and freeze):
     // "TRACK [LOW-HIGH] [step N] [layers N] [hold S] [tail S] [pre|post]
     // [loop] [raw|peak] [check]". What it started, or why not.
@@ -830,6 +844,8 @@ private:
     // auto sampler (its own module's instance).
     std::unique_ptr<Landings> landings;
     std::unique_ptr<AutoSampler> sampler;
+    int auto_source = -1;    // the input an instrument outside's job hears (melodee::InputSource)
+    bool auto_stopped_it = false; // its job stopped the transport, which the engine has not taken yet
     void auto_sample_tick(); // service thread: a program made goes onto its track
     void land_program(unsigned from, std::unique_ptr<Sample> read); // under `lock` (land_step()): onto a new track
 };

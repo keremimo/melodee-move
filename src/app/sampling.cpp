@@ -384,6 +384,14 @@ void Sampling::tick(bool in_view) {
                      (setting.monitor == melodee::TrackMonitor::Auto && (audio_arm == audio_t || recording == audio_t));
         mic_heard = monitoring && want == InputSource::Mic;
     }
+    // The auto sampler on a MIDI track (app/auto_sampler.h): its INPUT while its sheet is in view or its instrument
+    // plays, heard as that track's own sound (its MON), not through Monitor. An audio track's take keeps its own.
+    if (int heard = studio.auto_input(); heard >= 0 && recording < 0) {
+        want = InputSource(heard);
+        want_track = 0;
+        want_post = true;
+        monitoring = mic_heard = false;
+    }
     if (!monitor_known || monitoring != monitor_sent) {
         studio.send({Type::Monitor, 0, 0, 0, int16_t(monitoring)});
         monitor_sent = monitoring;

@@ -229,11 +229,13 @@ Three parts so far:
   plays a chord of the key a pad, ARP arpeggiates, Shift + Step 10 is Full
   Velocity, Shift + Plus / Minus a note of the key. A module track opens on
   **MACRO** (Melodee's FILTER, ECHO and SPACE, the mod wheel, pitch bend).
-  **AUTO SAMPLE** (the last row of a module's menu) plays its own instance
-  of the module a key at a time, faster than real time at the lowest
-  priority, after Melodee's check, into an MPC keygroup program
+  **AUTO SAMPLE** (the last row of a module track's Module page) plays its
+  own instance of the module a key at a time, faster than real time at the
+  lowest priority, after Melodee's check, into an MPC keygroup program
   (`Melodee/Samples/Keygroups/<name>/<name>.xpm`) on the first empty track,
-  with the module track's patterns. The pads reach the audio thread as one
+  with the module track's patterns; on a MIDI track (its last page,
+  INSTRUMENT) the same of the gear it plays, in real time: its notes out on
+  the track's MIDI, heard at the track's INPUT on the line in. The pads reach the audio thread as one
   published table a track (`app/keys.h`, a triple buffer): a chord's notes,
   the arp's keys or Note Repeat's, in the cycle the pad was read.
 - The master knob is the volume; Shift + Back goes back to Move.
@@ -314,15 +316,15 @@ Three parts so far:
   Config (Setup, Shift + Step 2) has the channels, pad MIDI in and out, MIDI
   clock and MTC in and out, Thru, program change, the Remote CCs and Panic.
   A MIDI track plays outside gear: its pages (DEVICE, PROGRAM, three of CC
-  slots, EXPRESS, PADS, AUDIO, SYSEX) on the knobs, Shift + the wheel
-  walking them, its Sounds (`.mlds`) on the wheel's push. MIDI goes out with
+  slots, EXPRESS, PADS, AUDIO, SYSEX, INSTRUMENT: AUTO SAMPLE) on the knobs,
+  Shift + the wheel walking them, its Sounds (`.mlds`) on the wheel's push. MIDI goes out with
   the exchange that carries the audio it is heard in (a block, 2.9 ms);
   `melodee-move --ctl 'melodee-midi 90 3c 64'` puts a message in,
   `--ctl 'melodee-midi panic'` Panics (Remote, below).
 
 
-Not yet: Record, locks and Motion on a Schwung module's own parameters, auto sampling an
-instrument outside (MIDI out and the line in at once); docs/PARITY.md has the rest.
+Not yet: Record, locks and Motion on a Schwung module's own parameters; docs/PARITY.md has
+the rest.
 Song's own: typed marker names, punches written into the song (with Pad
 FX), freezing from the patterns grid (with Session).
 

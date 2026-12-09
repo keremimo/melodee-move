@@ -5,6 +5,7 @@
 // MIDI), MIDI in (notes, a MIDI track's echo and its loop guard, Remote,
 // program change, Thru, MIDI clock and MTC in), the settings and the
 // project's MVMO section. A test binary of its own, beside move-tests.
+#include "app/auto_sampler.h"
 #include "app/melodee_app.h"
 #include "app/midi.h"
 #include "app/pad_layout.h"
@@ -13,6 +14,7 @@
 #include "app/studio.h"
 #include "ui/mockups.h"
 #include "melodee/engine/midi_engine.h"
+#include "melodee/model/input_config.h"
 #include "melodee/model/scales.h"
 #include "move/host.h"
 #include "move/spi_device.h"
@@ -603,6 +605,21 @@ void test_screens() {
     CHECK(has(*rig.melodee, "midi_page=9"));
     std::this_thread::sleep_for(std::chrono::milliseconds(1700));
     snap(*rig.melodee, "sysex");
+    // INSTRUMENT, the last page: its row AUTO SAMPLE, the push opens the sheet, its check listening at the track's
+    // INPUT (L+R, set above). Back stops the check, Back again leaves; the page back to SYSEX.
+    hand.shift([&] { hand.wheel(1); });
+    CHECK(has(*rig.melodee, "midi_page=10"));
+    snap(*rig.melodee, "instrument");
+    hand.press(Button::MainPush);
+    CHECK(has(*rig.melodee, "page=auto-sample") && has(*rig.melodee, "auto_input=3"));
+    { std::lock_guard<std::mutex> hold(studio.lock); CHECK(studio.auto_sampler().plays_outside() && studio.auto_input() == int(melodee::InputSource::Rear)); }
+    hand.press(Button::Back);
+    CHECK(has(*rig.melodee, "page=auto-sample") && has(*rig.melodee, "auto_sheet=IDLE"));
+    hand.press(Button::Back);
+    CHECK(has(*rig.melodee, "page=midi-play") && has(*rig.melodee, "midi_page=10"));
+    { std::lock_guard<std::mutex> hold(studio.lock); CHECK(studio.auto_input() < 0); }
+    hand.shift([&] { hand.wheel(-1); });
+    CHECK(has(*rig.melodee, "midi_page=9"));
     // The wheel to the sound, push: Sounds; the wheel loads as it turns; Shift held: options.
     hand.wheel(1);
     hand.press(Button::MainPush);

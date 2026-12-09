@@ -274,13 +274,76 @@ std::string Studio::store_chord(unsigned t, unsigned index, const std::vector<in
 } // namespace app
 
 #include "app/auto_sampler.h"
+#include "app/sampling.h"
+#include "melodee/model/input_config.h"
+#include "melodee/model/midi_track.h"
 
 namespace app {
 
 std::string Studio::keygroups_folder() const { return (std::filesystem::path(home_path) / "Samples" / "Keygroups").string(); }
 
+int Studio::midi_input(unsigned t) const {
+    namespace mt = melodee::midi_track;
+    using melodee::InputSource;
+    const auto& track = song->tracks[t % melodee::track_count];
+    if (track.engine != EngineKind::Midi) return -1;
+    switch (track.params[mt::AudioIn]) {
+    case mt::AudioRearL: return int(InputSource::RearL);
+    case mt::AudioRearR: return int(InputSource::RearR);
+    case mt::AudioRear: return int(InputSource::Rear);
+    case mt::AudioMic: return int(InputSource::Mic);
+    case mt::AudioUsb: return int(InputSource::Usb);
+    default: return -1;
+    }
+}
+
+int Studio::auto_input() const {
+    if (sampler->live() && sampler->running()) return auto_source;
+    return auto_listening >= 0 ? midi_input(unsigned(auto_listening)) : -1;
+}
+
+void Studio::auto_sample_pump() {
+    melodee::Command note;
+    const uint64_t now = engine->recall().written();
+    while (sampler->outbox().due(now, note)) send(note); // after a job too: its last offs
+    if (!playing()) auto_stopped_it = false;
+    else if (sampler->plays_outside() && !auto_stopped_it) { // Play pressed: the sequencer would play the instrument too
+        sampler->cancel();
+        say("AUTO SAMPLE STOPPED");
+    }
+}
+
 std::string Studio::auto_sample(unsigned t, const melodee::AutoSampleSettings& settings, bool sample) {
     t %= melodee::track_count;
+    if (song->tracks[t].engine == EngineKind::Midi) { // the instrument outside: its notes on the track's MIDI, heard at its INPUT
+        if (sampler->running()) return "BUSY";
+        const int source = midi_input(t);
+        if (source < 0) return "PICK THE INPUT";
+        if (engine->recorder().state() != melodee::TakeRecorder::State::Idle || sampling().audio_recording() >= 0) return "A TAKE IS UNDER WAY";
+        // Its notes would not go out (the engine's out_wanted()): muted, or another track soloed.
+        bool soloing = false;
+        for (const auto& other : song->tracks) soloing |= other.mix.solo;
+        if (song->tracks[t].mix.mute) return "TRACK MUTED";
+        if (soloing && !song->tracks[t].mix.solo) return "ANOTHER IS SOLOED";
+        if (playing()) { stop(); auto_stopped_it = true; } // nothing else plays the instrument meanwhile
+        AutoSampler::Job job;
+        job.track = t;
+        job.name = song->tracks[t].name[0] ? std::string(song->tracks[t].name) : "MIDI " + std::to_string(t + 1);
+        job.folder = keygroups_folder();
+        job.sample = sample;
+        job.live = true;
+        // The input heard from now on (Sampling::tick() keeps it while the job runs): its silence is listened to first.
+        auto_source = source;
+        send({Type::RecordSource, uint8_t(source), 0, 0, 1});
+        Outbox* box = &sampler->outbox();
+        const melodee::RecallRing* ring = &engine->recall();
+        const std::atomic<bool>* stopped = sampler->stopping();
+        const uint8_t key = first_key(settings);
+        sampler->start(job, settings, [box, ring, stopped, t, key](std::string& error) {
+            return live_source(ring_io(*box, *ring, stopped), t, key, float(ring->rate()), stopped, error);
+        });
+        return {};
+    }
     auto* track = module_track(t);
     if (!track || !track->module) return "NO MODULE";
     if (track->module->source) return "NOT AN INSTRUMENT";

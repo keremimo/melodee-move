@@ -575,6 +575,7 @@ void MelodeeApp::lights(move::Lights& lights, Clock::time_point now) {
     lights.button(Button::Copy, copy_works ? white_dim : 0);
     // Undo lit where it does something (Shift held: Redo), as the white buttons are.
     lights.button(Button::Undo, (studio.shift ? studio.history.can_redo() : studio.history.can_undo()) ? white_dim : 0);
+    studio.auto_sample_pump(); // an instrument outside being auto sampled: its notes as the input reaches them
     // Sampling: Monitor, the speaker, the pads on a source (src/app/sampling.h); its light where it records.
     studio.sampling().tick(studio.top() && studio.top()->id() == "sampling");
     lights.button(Button::Sample, studio.kind() == TrackKind::Kit || studio.kind() == TrackKind::Audio ? colour::dark_grey : colour::off);

@@ -4,13 +4,17 @@
 // their files landed and read in place, a sample's note found, a keygroup
 // track playing them from the pads.
 #include "app/auto_sampler.h"
+#include "app/sampling.h"
 #include "app/new_project.h"
 #include "app/instruments.h"
 #include "app/pad_layout.h"
 #include "app/melodee_app.h"
 #include "app/studio.h"
 #include "melodee/engine/engine_host.h"
+#include "melodee/engine/external_notes.h"
+#include "melodee/engine/midi_engine.h"
 #include "melodee/engine/sample_data.h"
+#include "melodee/model/midi_track.h"
 #include "melodee/model/scales.h"
 #include "melodee/engine/engine_info.h"
 #include "move/lights.h"
@@ -19,19 +23,25 @@
 #include "move/app.h"
 #include "move/audio.h"
 #include "move/display.h"
+#include "move/spi_protocol.h"
 #include "move/tools.h"
 #include <chrono>
 #include <thread>
 #include <cmath>
 #include <cstring>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
 
 namespace fs = std::filesystem;
 using namespace move;
+
+void snap(app::MelodeeApp& app, const std::string& name); // below: the screen into build/instruments-screens
 
 namespace {
 
@@ -622,6 +632,363 @@ void test_auto_sampler() {
 
 bool has(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
 
+// ---------------------------------------------------------------- an instrument outside
+
+// What the auto sampler on a MIDI track plays over MIDI and hears at the line in, made up: a sine at each key's
+// pitch, as loud as its velocity (0.5 at 127), 5 ms up, held while its key is, falling 0.1 s a time constant once
+// let go; heard `delay` frames after its message came, with the input's own hum. Only its keys `low` to `high`
+// sound (an instrument's range); the input clips at full scale.
+struct MadeUp {
+    static constexpr double rate = 44100;
+    unsigned delay = 100;
+    int low = 0, high = 127;
+    float gain = 1.0f, hum = 0.0f;
+    std::set<int> keys;    // the keys it was played
+    unsigned notes = 0;    // its note ons
+    void midi(int key, int velocity) { waiting.push_back({frame + delay, key, velocity}); }
+    void all_off() { for (auto& v : voices) v.held = false; }
+    unsigned held() const { return unsigned(std::count_if(voices.begin(), voices.end(), [](const Voice& v) { return v.key >= 0 && v.held; })); }
+    float next() {
+        while (!waiting.empty() && waiting.front().at <= frame) { play(waiting.front()); waiting.pop_front(); }
+        const float fall = float(std::exp(-1.0 / (0.1 * rate)));
+        double out = 0;
+        for (auto& v : voices) {
+            if (v.key < 0) continue;
+            if (v.held) v.level = std::min(v.top, v.level + v.top / float(0.005 * rate));
+            else if ((v.level *= fall) < 1e-6f) { v.key = -1; continue; }
+            out += v.level * std::sin(v.phase);
+            v.phase = std::fmod(v.phase + 2 * M_PI * 440.0 * std::pow(2.0, (v.key - 69) / 12.0) / rate, 2 * M_PI);
+        }
+        out = out * gain + hum * std::sin(2 * M_PI * 50.0 * double(frame) / rate);
+        ++frame;
+        return float(std::clamp(out, -1.0, 1.0));
+    }
+
+private:
+    struct Due { uint64_t at; int key, velocity; };
+    struct Voice { int key = -1; double phase = 0; float level = 0, top = 0; bool held = false; };
+    void play(const Due& due) {
+        if (!due.velocity) { for (auto& v : voices) if (v.key == due.key) v.held = false; return; }
+        keys.insert(due.key);
+        ++notes;
+        if (due.key < low || due.key > high) return;
+        Voice* voice = &voices[0];
+        for (auto& v : voices) if (v.key == due.key) { voice = &v; break; }
+        if (voice->key != due.key) for (auto& v : voices) if (v.key < 0) { voice = &v; break; }
+        if (voice->key != due.key) voice->level = 0;
+        voice->key = due.key;
+        voice->held = true;
+        voice->top = 0.5f * float(due.velocity) / 127.0f;
+    }
+    std::deque<Due> waiting;
+    std::array<Voice, 16> voices {};
+    uint64_t frame = 0;
+};
+
+// The made-up instrument as the auto sampler reaches it (engine/external_notes.h ExternalIo), on a clock of its own:
+// what is posted goes out to it once the clock reaches its frame, and the clock moves on only while the sampler
+// waits. So a run is the same every time, and much quicker than real time.
+struct MadeUpIo final : melodee::ExternalIo {
+    MadeUp instrument;
+    unsigned track = 0;                 // the MIDI track whose notes it hears
+    std::vector<melodee::Command> sent; // what went out, every track's
+    uint64_t now() override { return heard.size(); }
+    void post(const melodee::Command& command, uint64_t at) override { posted.emplace(at, command); }
+    void forget() override { posted.clear(); }
+    bool copy(uint64_t from, uint32_t frames, float* left, float* right) override {
+        if (from + frames > heard.size()) return false;
+        std::copy(heard.begin() + std::ptrdiff_t(from), heard.begin() + std::ptrdiff_t(from + frames), left);
+        std::copy(heard.begin() + std::ptrdiff_t(from), heard.begin() + std::ptrdiff_t(from + frames), right);
+        return true;
+    }
+    void wait(unsigned milliseconds) override {
+        for (uint64_t n = uint64_t(milliseconds * MadeUp::rate / 1000); n; --n) {
+            while (!posted.empty() && posted.begin()->first <= heard.size()) { send(posted.begin()->second); posted.erase(posted.begin()); }
+            heard.push_back(instrument.next());
+        }
+    }
+    // A job over: what it left posted goes out whenever its frame was (as the MIDI thread goes on sending), and the
+    // instrument plays on until that has reached it.
+    void flush() {
+        for (const auto& [at, command] : posted) send(command);
+        posted.clear();
+        for (unsigned n = 0; n <= instrument.delay; ++n) heard.push_back(instrument.next());
+    }
+
+private:
+    void send(const melodee::Command& command) {
+        using Type = melodee::Command::Type;
+        sent.push_back(command);
+        if (command.track != track) return; // on another channel
+        if (command.type == Type::NoteOn) instrument.midi(command.index & 0x7f, command.value);
+        else if (command.type == Type::NoteOff) instrument.midi(command.index & 0x7f, 0);
+        else if (command.type == Type::AllNotesOff) instrument.all_off();
+    }
+    std::multimap<uint64_t, melodee::Command> posted;
+    std::vector<float> heard;
+};
+
+void test_auto_sample_outside() {
+    // The auto sampler on a MIDI track's instrument (engine/external_notes.h through app/auto_sampler.h LiveSource):
+    // its notes on the track, heard at an input, on the made-up instrument's own clock.
+    using Phase = app::AutoSampler::Phase;
+    melodee::AutoSampleSettings settings;
+    std::string error;
+    auto io_of = [](float gain, float hum, int high = 127) {
+        auto io = std::make_shared<MadeUpIo>();
+        io->track = 2;
+        io->instrument.gain = gain;
+        io->instrument.hum = hum;
+        io->instrument.high = high;
+        return io;
+    };
+    // Nothing at the input, or too much: said so, and nothing played on.
+    CHECK(!app::live_source(io_of(0, 0), 2, 48, 44100, nullptr, error) && error == "No sound at input");
+    CHECK(!app::live_source(io_of(1, 0.2f), 2, 48, 44100, nullptr, error) && error == "Input not quiet");
+    // The check, played over MIDI: the five keys, a held one, sixteen velocities, five hits, two keys legato.
+    auto io = io_of(1, 0.0005f); // a little hum, under the quiet's
+    error.clear();
+    auto source = app::live_source(io, 2, app::first_key(settings), 44100, nullptr, error);
+    CHECK(source && error.empty() && source->live() && source->silence() > 0.000316f);
+    if (!source) return;
+    std::vector<std::string> rows;
+    std::string not_heard;
+    auto found = app::check_source(*source, settings, &rows, nullptr, &not_heard);
+    CHECK(found.heard && not_heard.empty() && source->trouble().empty());
+    CHECK(found.kind == melodee::AutoKind::Keys && found.sustains && !found.moves && found.takes == 1 && found.hold == 2.0f);
+    CHECK(!rows.empty() && rows[0] == "KEYS");
+    CHECK(found.velocity > 0.5f); // its level follows velocity
+    for (int key : {48, 53, 58, 63, 68}) CHECK(io->instrument.keys.count(key) == 1);
+    bool all_on_track = !io->sent.empty();
+    for (const auto& command : io->sent) all_on_track = all_on_track && command.track == 2;
+    CHECK(all_on_track);
+    // An input that clips: what is heard is not the instrument's. Stopped at once, with the key that clipped.
+    auto loud = io_of(4, 0);
+    error.clear();
+    auto clipping = app::live_source(loud, 2, 48, 44100, nullptr, error);
+    CHECK(clipping && error.empty());
+    if (clipping) {
+        auto heard = app::check_source(*clipping, settings, nullptr, nullptr, &not_heard);
+        CHECK(!heard.heard && clipping->trouble() == std::string("C2 clips: turn it down"));
+    }
+
+    // Sampled: three roots, on the made-up clock, into a keygroup program; a fourth beyond its range not made.
+    const std::string folder = "build/test-auto-outside/Keygroups";
+    fs::remove_all("build/test-auto-outside");
+    app::AutoSampler sampler;
+    app::AutoSampler::Job job;
+    job.track = 2; job.name = "Juno"; job.folder = folder; job.sample = true; job.live = true;
+    melodee::AutoSampleSettings three = settings;
+    three.low = 48; three.high = 84; three.step = 12; three.tail = 2.0f;
+    three.found = found; // checked already: not again
+    auto sample = [&](std::shared_ptr<MadeUpIo> with) {
+        return sampler.start(job, three, [&sampler, with](std::string& why) { return app::live_source(with, 2, 48, 44100, sampler.stopping(), why); });
+    };
+    auto wait_done = [&] { for (int n = 0; n < 3000 && sampler.running(); ++n) std::this_thread::sleep_for(std::chrono::milliseconds(10)); };
+    auto ranged = io_of(1, 0.0005f, 72); // plays up to key 72: 84 sounds nothing
+    CHECK(sample(ranged));
+    wait_done();
+    CHECK(sampler.phase_now() == Phase::Done && sampler.error().empty());
+    CHECK(three.layer_count() == 1 && three.take_count() == 1); // one level, the same each time
+    CHECK(sampler.done() == 4 && sampler.total() == 4);
+    CHECK(ranged->instrument.keys.count(84) == 1); // played, not heard
+    auto program = sampler.program();
+    CHECK(fs::exists(program) && has_suffix(program, "Juno/Juno.xpm"));
+    auto read = app::read_instrument_sample(program, error);
+    CHECK(read && error.empty());
+    if (read) {
+        const auto& zones = read->data->multi->zones;
+        std::set<int> roots;
+        int top = 0;
+        bool looped = true;
+        for (const auto& zone : zones) { roots.insert(zone.root); top = std::max<int>(top, zone.high_key); looped = looped && zone.loop != melodee::ZoneLoop::Off; }
+        CHECK((roots == std::set<int> {48, 60, 72}) && top == 127); // 84's keys are 72's
+        CHECK(looped); // it sustains: each sample loops where the key was held
+    }
+    // Unplugged between the check and the sampling: nothing heard at any key, no program.
+    job.name = "Gone";
+    CHECK(sample(io_of(0, 0)));
+    wait_done();
+    CHECK(sampler.phase_now() == Phase::Failed && sampler.error() == "No sound at input");
+    CHECK(!fs::exists(folder + "/Gone"));
+    // Not checked yet (the sheet's push after a failed check): the check runs first, and stops at the input clipping.
+    job.name = "Loud";
+    three.found = {};
+    CHECK(sample(io_of(4, 0)));
+    wait_done();
+    CHECK(sampler.phase_now() == Phase::Failed && sampler.error() == std::string("C2 clips: turn it down"));
+    CHECK(!sampler.findings().heard && !fs::exists(folder + "/Loud"));
+    // Called off while it plays (every key of five octaves: long, even on its own clock): the job ends at once, what
+    // was made goes, and the instrument's last note is let go.
+    job.name = "Stopped";
+    three.found = found;
+    three.low = 36; three.high = 96; three.step = 1;
+    auto stopped = io_of(1, 0.0005f);
+    CHECK(sample(stopped));
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    sampler.cancel();
+    CHECK(sampler.phase_now() == Phase::Idle && !fs::exists(folder + "/Stopped"));
+    using Type = melodee::Command::Type;
+    auto ons = [&] { return unsigned(std::count_if(stopped->sent.begin(), stopped->sent.end(), [](const melodee::Command& c) { return c.type == Type::NoteOn; })); };
+    const unsigned played = ons();
+    CHECK(played > 0 && played < 61); // some keys played, not all
+    stopped->flush();
+    CHECK(ons() == played && stopped->instrument.held() == 0); // nothing more played after it, nothing left sounding
+}
+
+void test_auto_sample_midi_track() {
+    // The same through the app (docs/UI.md, "Instruments", Auto sample): a MIDI track's last page, INSTRUMENT, its
+    // row AUTO SAMPLE; the notes out on the track's MIDI (the exchange's MIDI out, as the Move sends it) and heard at
+    // its INPUT (the block's input, as the line in brings it), played and heard by the made-up instrument.
+    const std::string home = "build/test-home-outside";
+    fs::remove_all(home);
+    fs::create_directories(home + "/Projects");
+    app::MelodeeApp melodee("build/test-instruments", home, "build/test-no-modules");
+    Session session;
+    melodee.attach(session);
+    melodee.audio_opened(AudioFormat {});
+    CHECK(melodee.restore_now().empty());
+    auto& studio = melodee.studio();
+    auto status = [&] { return melodee.status(); };
+    auto cc = [&](uint8_t number, uint8_t value) { melodee.surface(make_event(0xb0, number, value)); };
+    auto button = [&](Button b) { cc(button_cc(b), 127); cc(button_cc(b), 0); };
+    auto knob = [&](unsigned n, int detents) { cc(uint8_t(knob_first_cc + n), uint8_t(detents > 0 ? detents : 128 + detents)); };
+    // The blocks' pace (run() below): real time passed with none run (a hand's wait, a view lapsing) moves it on too.
+    auto began = std::chrono::steady_clock::now();
+    auto pause = [&](std::chrono::milliseconds wait) { std::this_thread::sleep_for(wait); began += wait; };
+    // Shift + the wheel: the pages. Shift twice within 0.3 s locks it (as on the Move): a hand's presses come further apart.
+    auto shift_wheel = [&](int detents) {
+        pause(std::chrono::milliseconds(320));
+        cc(button_cc(Button::Shift), 127);
+        cc(main_knob_cc, uint8_t(detents > 0 ? detents : 128 + detents));
+        cc(button_cc(Button::Shift), 0);
+    };
+    const unsigned t = 3;
+    uint8_t channel = 0;
+    unsigned empty = 0; // where the program goes: the first empty track
+    {
+        std::lock_guard<std::mutex> guard(studio.lock);
+        CHECK(studio.new_track(t, app::TrackKind::Midi));
+        studio.select(t);
+        channel = uint8_t(studio.project().tracks[t].params[melodee::midi_track::Channel] - 1);
+        CHECK(studio.project().tracks[t].params[melodee::midi_track::AudioIn] == melodee::midi_track::AudioNone);
+        while (empty < melodee::track_count && studio.project().tracks[empty].used()) ++empty;
+    }
+    MadeUp juno;
+    AudioBlock in {}, out {};
+    std::vector<ExternalMidi> sent;
+    unsigned blocks = 0, heard_off = 0;
+    // A block as the Move runs one: the MIDI thread's turn (the sampler's notes due), the instrument at the line in,
+    // the audio, the exchange's MIDI out to the instrument (its channel's), the service thread now and then. At most
+    // four times real time, so the sampler's thread (which waits in real time, 5 ms a look) keeps up with room to
+    // spare (the input ring holds 25 s: 6 s of a busy machine).
+    auto run = [&](unsigned count) {
+        for (unsigned n = 0; n < count; ++n) {
+            const auto due = began + std::chrono::microseconds(uint64_t(blocks) * audio_frames * 1000000 / 44100 / 4);
+            if (std::chrono::steady_clock::now() < due) std::this_thread::sleep_until(due);
+            Lights lights;
+            melodee.lights(lights, std::chrono::steady_clock::now());
+            for (unsigned f = 0; f < audio_frames; ++f) in[2 * f] = in[2 * f + 1] = to_s32(juno.next());
+            out.fill(0);
+            melodee.render(in, out);
+            sent.assign(spi::external_out_slots, ExternalMidi {});
+            sent.resize(melodee.midi_out(sent.data(), spi::external_out_slots));
+            for (const auto& m : sent) {
+                if (m.size != 3 || (m.bytes[0] & 0x0f) != channel) { heard_off += (m.bytes[0] & 0xe0) == 0x80; continue; }
+                if ((m.bytes[0] & 0xf0) == 0x90) juno.midi(m.bytes[1], m.bytes[2]);
+                else if ((m.bytes[0] & 0xf0) == 0x80) juno.midi(m.bytes[1], 0);
+            }
+            if (++blocks % 64 == 0) melodee.service();
+        }
+    };
+    auto run_until = [&](auto&& done, unsigned most) { for (unsigned n = 0; n < most && !done(); n += 32) run(32); return done(); };
+    // Shift + the wheel back from DEVICE: the last page, INSTRUMENT; its push, the sheet. Its INPUT was NONE: the line in.
+    run(2);
+    CHECK(has(status(), "page=midi-play") && has(status(), "midi_page=1"));
+    shift_wheel(-1);
+    CHECK(has(status(), "midi_page=10"));
+    snap(melodee, "midi-instrument");
+    button(Button::MainPush);
+    CHECK(has(status(), "page=auto-sample") && has(status(), "auto_input=3"));
+    {
+        std::lock_guard<std::mutex> guard(studio.lock);
+        CHECK(studio.project().tracks[t].params[melodee::midi_track::AudioIn] == melodee::midi_track::AudioRear);
+        CHECK(studio.auto_input() == int(melodee::InputSource::Rear));
+    }
+    // The check: LISTENING, then CHECKING, then the sheet with what it heard. The engine records the line in meanwhile.
+    CHECK(run_until([&] { return has(status(), "auto_sheet=CHECKED") || has(status(), "auto_sheet=FAILED"); }, 30000));
+    CHECK(has(status(), "auto_sheet=CHECKED"));
+    CHECK(studio.host().record_source() == unsigned(melodee::InputSource::Rear));
+    auto rows = studio.auto_sampler().heard();
+    CHECK(!rows.empty() && rows[0] == "KEYS" && studio.auto_sampler().findings().sustains);
+    for (int key : {48, 53, 58, 63, 68}) CHECK(juno.keys.count(key) == 1); // on the track's channel
+    CHECK(heard_off == 0); // nothing on another
+    // Page 2: LEVEL, INPUT (L, R, L+R), the meter.
+    shift_wheel(1);
+    CHECK(has(status(), "auto_page=2"));
+    snap(melodee, "auto-sheet-midi-2");
+    knob(1, -1);
+    CHECK(has(status(), "auto_input=2")); // R
+    knob(1, 1);
+    CHECK(has(status(), "auto_input=3"));
+    shift_wheel(-1);
+    CHECK(has(status(), "auto_page=1"));
+    // One key, C2 (48, as the Move names it): LOW up to it, HIGH down to it. Push: sampled, then on a new keygroup track.
+    CHECK(has(status(), "auto_keys=36-96"));
+    knob(0, 12);
+    knob(1, -48);
+    CHECK(has(status(), "auto_keys=48-48"));
+    button(Button::MainPush);
+    CHECK(has(status(), "auto_sheet=SAMPLING") || has(status(), "auto_sheet=OPENING"));
+    CHECK(run_until([&] { std::lock_guard<std::mutex> guard(studio.lock); return studio.auto_sampled >= 0; }, 20000));
+    {
+        std::lock_guard<std::mutex> guard(studio.lock);
+        const int to = studio.auto_sampled;
+        CHECK(to == int(empty));
+        if (to >= 0) {
+            CHECK(studio.kind(unsigned(to)) == app::TrackKind::Keys && studio.keys_sample(unsigned(to)) && studio.keys_sample(unsigned(to))->instrument);
+            if (auto* landed = studio.keys_sample(unsigned(to))) CHECK(landed->data->multi && landed->data->multi->zones.size() >= 1);
+        }
+    }
+    CHECK(fs::exists(home + "/Samples/Keygroups"));
+    // Unplugged: the sheet again says so, and makes nothing.
+    button(Button::Back);
+    {
+        std::lock_guard<std::mutex> guard(studio.lock);
+        studio.select(t);
+        studio.auto_sampled = -1;
+    }
+    juno.gain = 0;
+    size_t programs = 0;
+    for (const auto& entry : fs::directory_iterator(home + "/Samples/Keygroups")) programs += entry.is_directory();
+    button(Button::MainPush); // the MIDI track's screen kept its page: INSTRUMENT
+    CHECK(has(status(), "page=auto-sample"));
+    CHECK(run_until([&] { return has(status(), "auto_sheet=FAILED"); }, 4000));
+    CHECK(studio.auto_sampler().error() == "No sound at input");
+    pause(std::chrono::milliseconds(1600)); // HIGH's big view and the landing's message lapse: the sheet itself
+    snap(melodee, "auto-no-sound");
+    size_t after = 0;
+    for (const auto& entry : fs::directory_iterator(home + "/Samples/Keygroups")) after += entry.is_directory();
+    CHECK(after == programs);
+    // Plugged in again, push: the check runs first. Play pressed as it holds a key: the sequencer would play the
+    // instrument too, so the job stops, and the key is let go (nothing left sounding on the instrument).
+    juno.gain = 1;
+    button(Button::MainPush);
+    CHECK(run_until([&] { return juno.held() > 0; }, 8000));
+    CHECK(studio.auto_sampler().plays_outside());
+    button(Button::Play);
+    run(8);
+    CHECK(!studio.auto_sampler().running() && has(status(), "auto_sheet=IDLE"));
+    CHECK(juno.held() == 0);
+    button(Button::Play);
+    run(8);
+    // Leaving the sheet hands the input back to Sampling's own.
+    button(Button::Back);
+    run(8);
+    std::lock_guard<std::mutex> guard(studio.lock);
+    CHECK(studio.auto_listening < 0 && studio.auto_input() < 0);
+}
+
 void test_screens() {
     // The instrument screens through the Move's own controls (docs/MOVE_CONTROLS.md, docs/UI.md "Instruments").
     const std::string home = "build/test-home-screens";
@@ -904,6 +1271,8 @@ int main() {
     test_keys();
     test_instrument_keys();
     test_auto_sampler();
+    test_auto_sample_outside();
+    test_auto_sample_midi_track();
     test_screens();
     test_keygroup_track();
     test_kit_instrument();

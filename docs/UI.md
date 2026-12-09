@@ -697,14 +697,18 @@ it. `docs/ui/midi.png` is the sheet (`src/ui/mockups_midi.cpp`).
   items along the top (the track, its sound, FX1, FX2), the page's title,
   its knobs as names and values (a channel, `POLY`, `-12`: values a bar
   cannot say), the detail line the last message out and the bar and beat.
-  Shift + the wheel walks its nine pages, as a module's: **DEVICE**
+  Shift + the wheel walks its ten pages, as a module's: **DEVICE**
   (channel, delay in ms), **PROGRAM** (bank MSB and LSB, program, this
   pattern's own), **CC 1-8**, **CC 9-16**, **CC 17-24** (24 slots, recorded
   as motion), **EXPRESS** (bend, how pad pressure goes out), **PADS** (Keys
   or Drums, the last pad's note with its General MIDI name), **AUDIO** (the
   Move's input as the track's sound: L, R or both, monitor, level),
   **SYSEX** (a `.syx` from `Melodee/SysEx`, sent as the project loads; knob
-  3 turned up sends it, the detail line counting).
+  3 turned up sends it, the detail line counting), and last **INSTRUMENT**:
+  one row, AUTO SAMPLE, which the push opens on the instrument the track
+  plays (Kerem, 2026-12-09: as a module track's Module page has it; "Auto
+  sample" under "Instruments"). Its rail says `10`, the rail's four letters
+  having no room for `10/10`.
 - **What a slot sends**: Shift + a knob on a CC page (the Move's second
   parameter): touched, the knob large says what it sends (`CC 74`, `NRPN
   300`, `BEND`), and turned, changes it (Kerem, 2026-11-20). A touched knob
@@ -734,7 +738,7 @@ it. `docs/ui/midi.png` is the sheet (`src/ui/mockups_midi.cpp`).
 
 | Screen | Rail | Subject | Detail |
 | --- | --- | --- | --- |
-| MIDI track, a page | `MIDI` / track / page `n/9` | items, the page's title, 8 knob names and values | last message out; bar and beat |
+| MIDI track, a page | `MIDI` / track / page `n/10` (the last `10`) | items, the page's title, 8 knob names and values (INSTRUMENT: its row, AUTO SAMPLE) | last message out; bar and beat (INSTRUMENT: `PUSH: AUTO SAMPLE`) |
 | A slot's address (Shift + knob) | `KNOB` / knob / `ADR` | `KNOB n SENDS`, the address large, a bar | its General MIDI name |
 | Sounds | `LOAD` / track / `SND` | the sounds, starred `*` | the filter, `SHIFT: OPT` |
 | Sound options (Shift held) | `OPT` / track / `SND` | SAVE SOUND, STAR, SHOW | |
@@ -1156,13 +1160,24 @@ Arp, Plus and Minus the octave, Shift + Plus / Minus a scale degree
   for it first); ARP and CHORD follow its pages. Melodee's FILTER, ECHO and
   SPACE macros are not on the Move (Kerem, 2026-11-20: Schwung's controls
   take the knobs); a project's are let go as it opens.
-- **Auto sample**: a module track (or a MIDI track's instrument, heard at
-  the line in) played a key at a time into an MPC keygroup program on a new
-  keygroup track. The check runs first (CHECKING, then what it found);
-  knobs 1-8 are LOW, HIGH, STEP, LAYERS, HOLD, TAIL, TAP, LOOP, Shift + turn
-  the second page (LEVEL; on a MIDI track the INPUT and its meter); push
-  starts, the steps fill as the keys are done, Back stops and deletes what
-  was made.
+- **Auto sample**: a module track (the last row of its Module page) or a
+  MIDI track's instrument (the row of its last page, INSTRUMENT) played a
+  key at a time into an MPC keygroup program on a new keygroup track. The
+  check runs first (CHECKING, then what it found); knobs 1-8 are LOW, HIGH,
+  STEP, LAYERS, HOLD, TAIL, TAP, LOOP, Shift + turn the second page (LEVEL;
+  on a MIDI track the INPUT and its meter); push starts, the steps fill as
+  the keys are done, Back stops and deletes what was made.
+- **An instrument outside** (a MIDI track's): its notes go out on the
+  track's MIDI, its port and channel, and it is heard in real time at the
+  track's INPUT (AUDIO's L, R or L+R of the line in; a track with none takes
+  L+R as the sheet opens), the input Sampling records, at Input Config's
+  gain. First it listens to the input with nothing playing (LISTENING),
+  for its noise and how long a note takes to come back. The transport stops
+  as it starts; Play pressed, or the sheet left, stops it; the pads play
+  nothing while it plays the instrument. Nothing heard at the input says so
+  (`NO SOUND AT INPUT`, `INPUT NOT QUIET`; an input that clips: `C2 CLIPS`,
+  `TURN IT DOWN`) and makes no samples; a key the instrument plays nothing
+  on is left to its neighbours' keygroups.
 
 | Screen | Rail | Subject | Detail |
 | --- | --- | --- | --- |
@@ -1173,7 +1188,7 @@ Arp, Plus and Minus the octave, Shift + Plus / Minus a scale degree
 | Progressions | `LOAD` / track / `PROG` | the progressions | `PUSH: OK` |
 | Store a chord | `PROG` / / `STOR` | the chord's name large | `BACK: NO` |
 | Drums | the track's / track / `DRUM` | the note and its voice | `36-67` |
-| Auto sample | `AUTO` / track / page or progress | the keys to sample, eight knobs, the note recorded | samples, time, room |
+| Auto sample | `AUTO` / track / page or progress | the keys to sample, eight knobs, the note recorded (a MIDI track's page 2: LEVEL, INPUT, the input's meter) | samples, time, room (a MIDI track's page 2: what plays, where it is heard, `JUNO > LINE IN`) |
 
 ## Screens in code
 

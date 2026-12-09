@@ -3,11 +3,14 @@
 // the Device View's items along the top (the track, its sound, FX1, FX2:
 // the wheel walks them, the push opens the sound's browser), the page's
 // knobs as names and values, the last message out. Shift + the wheel walks
-// its nine pages, as a module's: DEVICE, PROGRAM, CC 1-8, 9-16, 17-24,
-// EXPRESS, PADS, AUDIO, SYSEX. On a CC page Shift + a knob is what that slot
-// sends (Kerem, 2026-11-20: the Move's second parameter): touched, it shows;
-// turned, it changes. The track's parameters are Melodee's MIDI engine's
-// (engine/midi_engine.h), so motion, undo and the file come with them.
+// its ten pages, as a module's: DEVICE, PROGRAM, CC 1-8, 9-16, 17-24,
+// EXPRESS, PADS, AUDIO, SYSEX, and last INSTRUMENT, whose row AUTO SAMPLE
+// the push opens (the instrument outside into a keygroup program, as a
+// module's Module page has it; Kerem, 2026-12-09). On a CC page Shift + a
+// knob is what that slot sends (Kerem, 2026-11-20: the Move's second
+// parameter): touched, it shows; turned, it changes. The track's parameters
+// are Melodee's MIDI engine's (engine/midi_engine.h), so motion, undo and
+// the file come with them.
 #include "app/pad_layout.h"
 #include "app/screens/note_pages.h"
 #include "melodee/engine/engine_info.h"
@@ -23,8 +26,10 @@ namespace mt = melodee::midi_track;
 using melodee::Command;
 
 constexpr int lowest_octave = -3, highest_octave = 4;
-enum Page { Device, Program, Cc1, Cc2, Cc3, Express, Pads, Audio, Sysex, PageCount };
-const char* const titles[] {"DEVICE  USB MIDI", "PROGRAM", "CC 1-8", "CC 9-16", "CC 17-24", "EXPRESS", "PADS", "AUDIO  LINE IN", "SYSEX"};
+enum Page { Device, Program, Cc1, Cc2, Cc3, Express, Pads, Audio, Sysex, Instrument, PageCount };
+const char* const titles[] {"DEVICE  USB MIDI", "PROGRAM", "CC 1-8", "CC 9-16", "CC 17-24", "EXPRESS", "PADS", "AUDIO  LINE IN", "SYSEX",
+                            "INSTRUMENT"};
+static_assert(sizeof(titles) / sizeof(titles[0]) == PageCount, "a title a page");
 
 // A slot's address as its cell names it, in four characters.
 std::string short_label(int address) {
@@ -46,6 +51,8 @@ std::string long_label(int address) {
     return label;
 }
 std::string off_or(int value, int shift = 0) { return value <= 0 ? "OFF" : std::to_string(value + shift); }
+// The page on the rail, "3/10"; the tenth "10" alone, the rail's four letters having no room for "/10" after it.
+std::string page_text(int page) { return page + 1 < 10 ? std::to_string(page + 1) + "/" + std::to_string(PageCount) : std::to_string(page + 1); }
 const char* audio_name(int value) {
     static const char* const names[] {"NONE", "L", "R", "L+R", "MIC", "USB"};
     return names[std::clamp(value, 0, 5)];
@@ -91,7 +98,8 @@ public:
         // The Device View: the track, its sound, its effects.
         case Job::Focus: focus = std::clamp(focus + (use.delta > 0 ? 1 : -1), 0, 3); return true;
         case Job::OpenBrowser:
-            if (focus == 1) studio.open("midi-sounds");
+            if (page == Instrument) studio.push("auto-sample"); // the page's row: AUTO SAMPLE
+            else if (focus == 1) studio.open("midi-sounds");
             else if (focus >= 2) studio.say("EFFECTS: NOT YET");
             else studio.say("MIDI TRACK " + std::to_string(studio.track() + 1));
             return true;
@@ -137,7 +145,7 @@ public:
 
     void draw(juce::Graphics& g) override {
         const auto& track = studio.current();
-        ui::rail(g, "MIDI", track_number(studio), std::to_string(page + 1) + "/" + std::to_string(PageCount));
+        ui::rail(g, "MIDI", track_number(studio), page_text(page));
         items(g, {upper(track.name), sound_name(), "FX1", "FX2"}, focus);
         if (address_shown >= 0 && slot_page()) { // Shift + a knob touched: what it sends
             int address = slot_address(unsigned(address_shown));
@@ -151,6 +159,11 @@ public:
             return;
         }
         move::draw_text(g, ui::content_x + 1, 11, title());
+        if (page == Instrument) { // a row, not knobs: the push opens it
+            ui::list(g, ui::content(21, 9), {"AUTO SAMPLE"}, 0, 1);
+            ui::detail(g, "PUSH: AUTO SAMPLE");
+            return;
+        }
         std::array<std::string, 8> names {}, values {};
         for (unsigned n = 0; n < 8; ++n) { auto cell = cell_of(n); names[n] = cell.name; values[n] = cell.value; }
         ui::knob_values(g, ui::content(20, 32), names, values);
