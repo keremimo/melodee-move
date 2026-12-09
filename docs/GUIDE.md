@@ -34,8 +34,9 @@ Open **http://move.local:8080** on a computer joined to the Move.
   then type the six digits the Move's screen shows. **Back** on the Move
   refuses, and that browser waits five minutes before it may ask again. The
   browser stays paired until Melodee stops.
-- **Setup (Shift + Step 2) > WEB PAGE** shows the page's addresses: the
-  USB one, the Wi-Fi one, and the port. Back closes it.
+- **Setup (Shift + Step 2) > WEB PAGE** shows where the page is: the USB
+  address (open at once), the Wi-Fi one, the port, and while a Wi-Fi
+  browser waits, the code to type there. Back closes it.
 
 The page has three tabs. **Screen** mirrors the Move's screen live.
 **Files** is Melodee's folder on the Move (`/data/UserData/Melodee`): play,

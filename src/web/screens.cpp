@@ -32,13 +32,27 @@ std::string spaced_code(const std::string& code) {
 
 void draw_where(juce::Graphics& g, const Where& where) {
     clear(g);
-    ui::rail(g, "WEB", std::to_string(where.port), "PORT");
     const int x = ui::content_x + 1;
+    if (!where.port) { // no page: --no-web, or no port was free
+        ui::rail(g, "WEB", "", "OFF");
+        move::draw_text(g, x + 1, 11, "NOT RUNNING");
+        ui::detail(g, "", "BACK");
+        return;
+    }
+    ui::rail(g, "WEB", std::to_string(where.port), "PORT");
     tag(g, x, 0, "USB");
+    if (!where.usb.empty()) move::draw_text(g, x + move::text_width("USB") + 6, 1, "OPEN"); // the cable is let in at once
     move::draw_text(g, x + 1, 11, where.usb.empty() ? "NO CABLE" : where.usb);
     tag(g, x, 23, "WI-FI");
     move::draw_text(g, x + 1, 34, where.wifi.empty() ? "NOT JOINED" : where.wifi);
-    if (!where.wifi.empty()) move::draw_text(g, x + 1, 44, "ASKS A CODE");
+    // Wi-Fi asks for a code: the one a browser waits to type now, and how long it stays good.
+    if (!where.code.empty()) {
+        move::draw_text(g, x + 1, 44, "CODE " + spaced_code(where.code));
+        const std::string left = std::to_string(std::min(where.seconds, 99u)) + "S";
+        move::draw_text(g, ui::width - move::text_width(left), 44, left);
+    } else if (!where.wifi.empty()) {
+        move::draw_text(g, x + 1, 44, "NO CODE ASKED");
+    }
     ui::detail(g, where.paired ? std::to_string(where.paired) + " PAIRED" : std::string(), "BACK");
 }
 

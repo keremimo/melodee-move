@@ -110,9 +110,13 @@ int main(int argc, char** argv) {
         auto app = std::make_unique<app::MelodeeApp>(samples, home, modules);
         if (options.control_path.empty()) options.control_path = app::control_path(home);
         if (web_port < 0) return move::run_app(*app, options);
-        // The web page around it (src/web/web_layer.h), on Melodee's folder: the one its projects are in.
+        // The web page around it (src/web/web_layer.h), on Melodee's folder: the one its projects are in;
+        // Setup's WEB PAGE says where it is and shows the code a Wi-Fi browser waits to type.
         web::WebLayer layer(*app, {app->studio().home_folder(), uint16_t(web_port)});
-        return move::run_app(layer, options);
+        app->studio().web_page = [&layer] { return layer.where_now(); };
+        const int code = move::run_app(layer, options);
+        app->studio().web_page = nullptr; // the run's threads are done; the layer goes before the app
+        return code;
     } catch (const std::exception& error) {
         std::cerr << "melodee-move: " << error.what() << '\n';
         return 1;

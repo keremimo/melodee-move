@@ -5,12 +5,15 @@
 // Back leaves it as it was; a value of two flips at once). PADS: the pads'
 // response and pressure. LIGHTS: pad lights, pad fade, brightness, the light
 // show and its style; LAYOUT (move-pad-layout's). MIDI and MIDI SYNC
-// (move-midi's MIDI Config) and WEB PAGE (move-web's) where those screens
-// are here. The usage log, ABOUT, and BACK TO MOVE (Ableton's app again,
-// as Shift + Back). No FEATURES (Basic or Full): the Move is always Full.
-// Every setting is the same for every project, kept in Move.settings.
+// (move-midi's MIDI Config) where those screens are here. WEB PAGE: where
+// Melodee's web page is and the code a Wi-Fi browser waits to type (Kerem,
+// 2026-12-09: Shift + Capture, which showed it, is the Move's again). The
+// usage log, ABOUT, and BACK TO MOVE (Ableton's app again, as Shift +
+// Back). No FEATURES (Basic or Full): the Move is always Full. Every
+// setting is the same for every project, kept in Move.settings.
 #include "app/screens/common.h"
 #include "ui/system_draw.h"
+#include "web/screens.h"
 #include <sys/statvfs.h>
 
 namespace app::screens {
@@ -101,13 +104,12 @@ private:
                     {"SHOW STYLE", {"PULSE", "SWEEP", "CHASE", "RIPPLE", "LEVELS"}}};
         std::vector<Row> top {{"PADS", {}}, {"LIGHTS", {}}};
         // The other areas' doors, where their screens are here: move-midi's
-        // MIDI Config (MIDI, and MIDI SYNC as Ableton's Setup has both),
-        // move-web's page.
+        // MIDI Config (MIDI, and MIDI SYNC as Ableton's Setup has both).
         if (studio.screen("midi-config")) {
             top.push_back({"MIDI", {}, "midi-config"});
             top.push_back({"MIDI SYNC", {}, studio.screen("midi-sync") ? "midi-sync" : "midi-config"});
         }
-        if (studio.screen("web-page")) top.push_back({"WEB PAGE", {}, "web-page"});
+        top.push_back({"WEB PAGE", {}, "web-page"}); // where the page is, and a Wi-Fi browser's code (below)
         top.push_back({"AUTOSAVE", {"OFF", "ON"}});
         top.push_back({"USAGE LOG", {"OFF", "ON"}});
         top.push_back({"ABOUT", {}, "about"});
@@ -194,8 +196,41 @@ private:
     }
 };
 
+// WEB PAGE: where Melodee's web page is (docs/UI.md, "The web page"): the
+// Move's USB address (a browser on the cable is let in at once) and its
+// Wi-Fi address, port 8080, the browsers paired, and the code a Wi-Fi
+// browser waits to type, while one waits (the web layer's pairing, as it
+// was: its sheet shows the code over every screen, and Back refuses it).
+// Drawn as the web page's other screens (src/web/screens.h); the web layer
+// says where (Studio::web_page), and with none the page is off (--no-web).
+class WebPageScreen final : public Screen {
+public:
+    using Screen::Screen;
+    bindings::Screen screen_kind() const override { return bindings::Screen::List; }
+    bool job(bindings::Job job, const bindings::Use&) override {
+        if (job == bindings::Job::Back || job == bindings::Job::ListPush) { studio.close(); return true; }
+        return job == bindings::Job::ListTurn || job == bindings::Job::ListTurnFine;
+    }
+    void lights(move::Lights& lights) override {
+        if (auto* play = studio.screen(home_screen(studio.kind())); play && play != this) play->lights(lights);
+        lights.button(move::Button::Back, move::white_dim);
+    }
+    void draw(juce::Graphics& g) override { web::draw_where(g, where()); }
+    // The addresses and whether a code waits; never the code itself.
+    std::string status() const override {
+        if (studio.top() != this) return {};
+        const auto at = where();
+        return " webpage_port=" + std::to_string(at.port) + " webpage_usb=" + (at.usb.empty() ? "-" : at.usb) + " webpage_wifi=" +
+               (at.wifi.empty() ? "-" : at.wifi) + " webpage_code=" + (at.code.empty() ? "none" : "waiting");
+    }
+
+private:
+    web::Where where() const { return studio.web_page ? studio.web_page() : web::Where {}; }
+};
+
 RegisterScreen registered_setup("setup", make<Setup>, {{bindings::Job::Setup}});
 RegisterScreen registered_about("about", make<About>);
+RegisterScreen registered_web_page("web-page", make<WebPageScreen>);
 
 } // namespace
 } // namespace app::screens

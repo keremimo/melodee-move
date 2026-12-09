@@ -335,7 +335,7 @@ Kerem has checked it there. `n/a` rows have no box.
 | **MPC Sample projects** `.xpj` opened as a copy (MELODEE.md › Project and system) | done | listed on the pads, opened as a copy (Melodee's importer, compiled unchanged), saved as a .mldp beside it, the .xpj untouched; tested with an MPC Sample project as Melodee's own tests write one (projects-tests) | [ ] |
 | **MPC 3 projects** opened, keygroup and audio tracks too (guide/projects-and-files.md) | done | as the MPC Sample's (the same importer); a keygroup track opens as a keygroup track (projects-tests: an MPC 3 project with one), audio tracks as sampling's | [ ] |
 | **SD card access**: the card lent to a computer (MELODEE.md › Project and system) | n/a | no card; the web page's Files tab reaches the Move's storage | — |
-| **Settings**: eight doors, a short list each; Reset Factory Settings (MELODEE.md › Project and system) | done | Shift + Step 2, the Move's Setup: doors PADS, LIGHTS (and move-midi's MIDI, SYNC, move-web's WEB PAGE); the wheel the row, push edits; Reset Factory Settings left out: the Move's own is Ableton's, Melodee's settings are few | [ ] |
+| **Settings**: eight doors, a short list each; Reset Factory Settings (MELODEE.md › Project and system) | done | Shift + Step 2, the Move's Setup: doors PADS, LIGHTS (and move-midi's MIDI, SYNC), WEB PAGE (where the web page is, a Wi-Fi browser's code); the wheel the row, push edits; Reset Factory Settings left out: the Move's own is Ableton's, Melodee's settings are few | [ ] |
 | **PADS settings**: pad response (soft, medium, hard, full level), pad pressure on / off, Double Seq (MELODEE.md › Project and system) | done | Setup > PADS: response (soft, medium, hard, full level), pressure on / off; Double Seq's copy is the sequencer's | [ ] |
 | **KNOBS settings**: takeover (MELODEE.md › Project and system) | n/a | relative knobs have nothing to pick up | — |
 | **SCREEN settings**: palette, fonts, brightness, the place bar's place (MELODEE.md › Project and system; guide/settings.md) | n/a | a one-bit screen with one font (UI.md) | — |
@@ -446,7 +446,7 @@ Kerem has checked it there. `n/a` rows have no box.
 
 | Feature | Status | Move controls | ✓ |
 | --- | --- | --- | --- |
-| **The page at melodee.local**, named by Melodee's own mDNS (MELODEE.md › Web page) | done | http://move.local:8080 from a computer on the USB-C cable (or Wi-Fi, with a code): the Move's own name (Ableton's mDNS); Melodee adds no second name. Shift + Capture shows the addresses | [ ] |
+| **The page at melodee.local**, named by Melodee's own mDNS (MELODEE.md › Web page) | done | http://move.local:8080 from a computer on the USB-C cable (or Wi-Fi, with a code): the Move's own name (Ableton's mDNS); Melodee adds no second name. Setup > WEB PAGE shows the addresses | [ ] |
 | **Port 80**: the stock web server stopped while Melodee runs and started again after (MELODEE.md › Web page) | n/a | port 80 stays Ableton's MoveWebService, which runs on while Ableton's app is stopped (its own init script); Schwung has 7700 and 7681; Melodee takes 8080, or 8081-8089 if busy (Kerem, 2026-11-20) | — |
 | **Device tab**: the version, free space, the plug-ins (MELODEE.md › Web page) | done | the page's cards: Melodee's version, the storage free, the connection (USB, Wi-Fi paired); plug-ins are Schwung's modules, listed by Schwung's manager | [ ] |
 | **Update** from a signed release zip (MELODEE.md › Web page) | schwung | no update of its own: Schwung installs and updates melodee-move as one of its tools (Kerem, 2026-11-20) | [ ] |

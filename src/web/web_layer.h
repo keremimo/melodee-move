@@ -3,7 +3,6 @@
 #include "move/app.h"
 #include "web/screens.h"
 #include "web/web_page.h"
-#include <atomic>
 #include <mutex>
 #include <string>
 
@@ -12,12 +11,14 @@
 // the Move:
 //
 // - each frame the app draws goes to the page's screen as well;
-// - the page's screens over the app's (screens.h): Shift + Capture, where
-//   the page is; a Wi-Fi browser's code while it waits (Back refuses);
-//   PAIRED or REFUSED for a moment after;
-// - while the address or a code shows, the buttons and the jogwheel are
-//   the sheet's (Back closes or refuses); pads, steps and knobs still play,
-//   and releases always reach the app.
+// - the page's screens over the app's (screens.h): a Wi-Fi browser's code
+//   while it waits (Back refuses); PAIRED or REFUSED for a moment after;
+// - while a code shows, the buttons and the jogwheel are the sheet's (Back
+//   refuses); pads, steps and knobs still play, and releases always reach
+//   the app;
+// - where the page is, for the app's Setup > WEB PAGE (where_now(), which
+//   main.cpp hands to Melodee). Shift + Capture is the app's: it clears
+//   what Capture would keep, as on the Move (Kerem, 2026-12-09).
 //
 // Pads still go straight to the app's audio_event() on the audio thread;
 // nothing here is on that path. The page's server has threads of its own.
@@ -45,16 +46,17 @@ public:
     std::string status() const override;
 
     WebPage& page() { return web; }
-    bool showing_where() const { return where_shown.load(); }
+    // Where the page is, for Setup > WEB PAGE: the Move's addresses as last
+    // looked at (every two seconds), the port, the browsers paired, and the
+    // code a Wi-Fi browser waits to type now. Port 0: no page. Any thread.
+    Where where_now() const;
 
 private:
-    bool sheet_up(Clock::time_point now) const; // the address or a code: the buttons are the sheet's
+    bool sheet_up(Clock::time_point now) const; // a code: the buttons are the sheet's
     move::App& inner;
     WebPage web;
     bool serving = false;
-    std::atomic<bool> where_shown {false};
-    std::atomic<bool> capture_taken {false}; // Shift + Capture's press was ours: so is its release
-    mutable std::mutex where_lock;           // the addresses, from the service thread for the screen
+    mutable std::mutex where_lock; // the addresses, from the service thread for where_now()
     Where where;
     Clock::time_point next_look {};
     std::string said; // the addresses last logged

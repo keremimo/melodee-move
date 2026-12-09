@@ -892,7 +892,9 @@ sheet (`src/ui/mockups_projects.cpp`); the screens draw with the same code
   Move's true RGB; brightness
   low to max, as the Move's; the light show and its style: Pulse, Sweep,
   Chase, Ripple, Levels, in time with the tempo), MIDI and SYNC (move-midi),
-  WEB PAGE (move-web), AUTOSAVE (on: three seconds after the last change and
+  WEB PAGE (where Melodee's web page is: the USB and Wi-Fi addresses, port
+  8080, the code a Wi-Fi browser waits to type; "The web page", below),
+  AUTOSAVE (on: three seconds after the last change and
   on the way out; off: only SAVE writes the project, and opening another, a
   new one or leaving keeps it as it was saved; melodee-sample's issue 18),
   USAGE LOG, ABOUT (the audio cycle's share and
@@ -916,6 +918,7 @@ sheet (`src/ui/mockups_projects.cpp`); the screens draw with the same code
 | Name sheet | `NAME` / case / length | the title, the name and its room, the strip | `PUSH TYPE`, `BACK <` |
 | Setup | `SETP`, `PADS`, `LGHT` | the rows, values at the right | |
 | About | `ABT` / / `SETP` | CPU, late, free, synths, version | `BACK` |
+| Web page | `WEB` / port / `PORT` | the USB and Wi-Fi addresses, a Wi-Fi browser's code ("The web page") | browsers paired, `BACK` |
 | Track options | `TRK` / track / `OPT` | COLOUR, NAME (and MIDI) | |
 
 Lights: the projects on the pads (above); the question's pad red, the rest
@@ -1241,14 +1244,15 @@ Melodee's web page (`src/web/`, [GUIDE.md](GUIDE.md), "The web page") at
 **http://move.local:8080** has three tabs: **Screen**, the Move's screen
 live, as the MPC's USB webcam shows the MPC's; **Files**, Melodee's folder
 (`/data/UserData/Melodee`); **Guide**, the Move's controls. On the Move it
-adds the screens below, drawn by the web layer over whatever the app shows
-(`src/web/screens.*`); `docs/ui/web.png` is the sheet.
+adds the screens below (`src/web/screens.*`): where the page is (Setup's
+**WEB PAGE** row), and the pairing screens, drawn by the web layer over
+whatever the app shows; `docs/ui/web.png` is the sheet.
 
 ![The web page's screens](ui/web.png)
 
 | Screen | Rail | Subject | Detail |
 | --- | --- | --- | --- |
-| Where the page is (Shift + Capture) | `WEB` / port / `PORT` | the USB address, the Wi-Fi address (`NO CABLE`, `NOT JOINED`) | browsers paired, `BACK` |
+| Where the page is (Setup > WEB PAGE) | `WEB` / port / `PORT` (`OFF` with no page) | the USB address and, with a cable, `OPEN` (a browser on it is let in at once), the Wi-Fi address (`NO CABLE`, `NOT JOINED`), then the code a Wi-Fi browser waits to type and its seconds, or `NO CODE ASKED` | browsers paired, `BACK` |
 | A Wi-Fi browser's code | `PAIR` / seconds left / `SEC` | the six digits large, the browser's address | `BACK: REFUSE` |
 | Paired | `PAIR` / `OK` / `WIFI` | `PAIRED`, the browser's address | `UNTIL YOU QUIT` |
 | Refused | `PAIR` / `NO` / `WIFI` | `REFUSED`, why: Back, time up, five wrong codes | `ASK AGAIN THERE` |
@@ -1258,12 +1262,17 @@ cable at once (it came in on the `usb*` interface's address, from that
 network); any other only after typing the code the Move shows, until
 melodee-move stops. The code shows 90 seconds; five wrong tries or Back
 refuse it, and that browser may not ask again for five minutes, so a device
-on the Wi-Fi cannot keep taking the screen and buttons with codes. While the address or a code shows, the buttons and the jogwheel
-are the sheet's (Back closes or refuses); pads, steps and knobs still play.
+on the Wi-Fi cannot keep taking the screen and buttons with codes. While a code shows, the buttons and the jogwheel
+are the sheet's (Back refuses); pads, steps and knobs still play.
 Paired and Refused show three seconds and take nothing.
 
-Shift + Capture is taken because the other sessions' proposals use Shift +
-Menu (a track list) and Shift + Play (tempo); it can move once those settle.
+Where the page is lives in Setup (Shift + Step 2 > WEB PAGE; Kerem,
+2026-12-09): the Move's USB and Wi-Fi addresses, port 8080, and while a
+Wi-Fi browser waits for one, its code and the seconds it stays good (the
+code is made only when a browser asks, and its sheet covers every screen
+until it is typed or refused). The wheel turns nothing there; the push or
+Back is Setup again. Shift + Capture, which showed the addresses before,
+is the Move's again: it clears what Capture would keep.
 
 ## Open questions
 

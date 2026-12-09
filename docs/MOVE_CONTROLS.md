@@ -81,7 +81,7 @@ after Schwung) differ for some buttons:
 | Loop / Chop | **Loop is Loop Mode** (a pattern's bars on the steps). Chop takes the Move's own door to slicing: **Shift + push on the pad's sample** opens Sample Options, Chop where the Move has Slice, beside Reverse (and Melodee's Trim, Normalize, Save). Shift + Loop stayed free, then took Melodee's SEQ pages (below). |
 | Note/Session / Load | **Note/Session switches Play and the Patterns grid.** Load is the Device View's: on Play the wheel walks the track's items (the track, its sound: a kit's last pad or a module's preset, its effects), the **push opens that item's browser** (track types, kits and Schwung modules; samples onto the pad; the module's presets, loaded as the wheel turns; Schwung effects). The pad pages go to **Shift + turn** (the Move's parameter banks). **A Schwung module's item is Schwung's chain editor's box** (Kerem, 2026-11-21, revising 2026-11-20): the push enters its pages (Schwung's behaviour in Melodee's look, `docs/UI.md`), Shift + push swaps the module, Delete + push removes it, Mute + push bypasses it; Shift + turn moves a Schwung effect along the chain. |
 | Track buttons / 16 tracks | **The track buttons are the four tracks of the bank in view.** Holding a track button and pressing step 1-16 picks any track (core's mockup A); **Shift + Note/Session** opens the 16-track overview (as Control Live's Session Overview); in Session, Plus and Minus move the bank. Shift + track button stays the Move's track options. |
-| Capture / Audio Recall | **Capture is Melodee's Recall** (the notes played, into a pattern), Shift + Capture clears it. **Shift + Sampling is Audio Recall**: the last 25 s of the input onto the next empty pad, as Shift + Sample Record on the MPC. |
+| Capture / Audio Recall | **Capture is Melodee's Recall** (the notes played, into a pattern), Shift + Capture clears it (Kerem, 2026-12-09: the web page had taken it for its addresses; they are Setup's **WEB PAGE** now, with a Wi-Fi browser's code). **Shift + Sampling is Audio Recall**: the last 25 s of the input onto the next empty pad, as Shift + Sample Record on the MPC. |
 | Kit pads | **32 kit pads** (two banks of 16) as today; **Plus and Minus move 16 pads** through the kit's 8 banks (as Control Live's Drum mode). **Shift + Step 8** turns the right 16 into **16 Pitches** of the last pad (Melodee's 16 Levels, Tune), the left 16 staying the kit; Plus and Minus are then the pitches' octave. |
 | Shift + Steps 4, 12, 13 | No Move job (no icon): **4 the Mixer** (16 tracks, their effects), **12 the Looper**, **13 Song**. |
 | Shift held | **Nothing on the screen**, as on the stock Move: the steps with a Shift job light, Melodee's 4, 12 and 13 too (Kerem dropped the on-screen Shift card from the mockups). |
@@ -226,7 +226,7 @@ while Shift is held.
 | Control | On the Move | In Melodee | Status |
 | --- | --- | --- | --- |
 | Shift + Step 1 | The Set Overview | Projects, 32 to a page, each keeping its pad | done |
-| Shift + Step 2 | Setup: battery, Wi-Fi, update, Cloud, Control Live, Link, MIDI and MIDI Sync, USB-C audio, Move Manager, brightness | Setup: Melodee's settings (pads, lights and brightness, the usage log, About), MIDI and sync, the web page, Back to Move; again, it closes | done |
+| Shift + Step 2 | Setup: battery, Wi-Fi, update, Cloud, Control Live, Link, MIDI and MIDI Sync, USB-C audio, Move Manager, brightness | Setup: Melodee's settings (pads, lights and brightness, the usage log, About), MIDI and sync, WEB PAGE (where the web page is: its USB and Wi-Fi addresses, the code a Wi-Fi browser waits to type), Back to Move; again, it closes | done |
 | Shift + Step 3 | Workflow Settings: quantize amount, step grid, count-in, autoload, time signature, maximum recording length | Melodee's patterns': quantize amount, step grid, count-in, Rec Quantize, time signature, a free take's longest, the metronome (Always or on Rec), BPM per pattern; no autoload (the browser loads as it turns); again, it closes | done |
 | Shift + Step 4 | No job | The Mixer: 16 tracks, their effects; on the Mixer, Knob FX, then Pad FX, then Flex Beat | done |
 | Shift + Step 5 | Tempo (the wheel; Shift for fine; push confirms) | The Tempo screen (today on Shift + Play); again, it closes | done |
@@ -354,7 +354,7 @@ while Shift is held.
 | Control | On the Move | In Melodee | Status |
 | --- | --- | --- | --- |
 | Capture | Keeps the notes (and knob moves) played without recording, in a clip; stopped, sets the tempo from them (the wheel picks one of three) | Melodee's Recall | done |
-| Shift + Capture | Clears what Capture would keep | The same | done |
+| Shift + Capture | Clears what Capture would keep | The same (Kerem, 2026-12-09: no longer the web page's addresses, which are Setup > WEB PAGE) | done |
 | Sampling | Sampling Mode: press the pad to record into; again or Back leaves; on an audio track, arms it | Melodee's Record (Sampling again ends a take, then leaves); on an audio track its INPUT | done |
 | Shift + Sampling | No job | Audio Recall: the last 25 s of the input onto the next empty pad | done |
 

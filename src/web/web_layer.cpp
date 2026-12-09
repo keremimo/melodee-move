@@ -23,36 +23,38 @@ void WebLayer::attach(const move::Session& session) {
     inner.attach(session);
 }
 
-bool WebLayer::sheet_up(Clock::time_point now) const {
-    return where_shown.load() || web.pairing().shown(now).kind == Pairing::Shown::Kind::Code;
-}
+bool WebLayer::sheet_up(Clock::time_point now) const { return web.pairing().shown(now).kind == Pairing::Shown::Kind::Code; }
 
 void WebLayer::surface(const move::SurfaceEvent& event) {
     using move::Button;
     using Kind = move::Input::Kind;
     const auto& input = event.input;
     const auto now = Clock::now();
-    const bool button = input.kind == Kind::Button;
-    if (button && input.index == uint8_t(Button::Capture)) {
-        if (input.pressed && session().shift) {
-            where_shown = !where_shown.load();
-            capture_taken = true;
-            return;
-        }
-        if (!input.pressed && capture_taken.exchange(false)) return;
-    }
     if (sheet_up(now)) {
         // The sheet's: a button's press and the jogwheel's turn. Releases still reach the app, so nothing stays held.
-        if (button && input.pressed) {
-            if (input.index == uint8_t(Button::Back)) {
-                if (web.pairing().shown(now).kind == Pairing::Shown::Kind::Code) web.pairing().refuse(now);
-                else where_shown = false;
-            }
+        if (input.kind == Kind::Button && input.pressed) {
+            if (input.index == uint8_t(Button::Back)) web.pairing().refuse(now);
             return;
         }
         if (input.kind == Kind::MainKnob) return;
     }
     inner.surface(event);
+}
+
+Where WebLayer::where_now() const {
+    if (!serving) return {};
+    Where out;
+    {
+        std::lock_guard<std::mutex> held(where_lock);
+        out = where;
+    }
+    out.port = web.port();
+    out.paired = web.pairing().paired();
+    if (auto shown = web.pairing().shown(Clock::now()); shown.kind == Pairing::Shown::Kind::Code) {
+        out.code = shown.code;
+        out.seconds = shown.seconds;
+    }
+    return out;
 }
 
 void WebLayer::lights(move::Lights& lights, Clock::time_point now) {
@@ -73,10 +75,6 @@ void WebLayer::draw(juce::Graphics& g) {
         if (shown.kind == Kind::Code) draw_code(own, shown.code, shown.seconds, shown.from);
         else if (shown.kind == Kind::Paired) draw_paired(own, shown.from);
         else if (shown.kind == Kind::Refused) draw_refused(own, shown.why);
-        else if (where_shown.load()) {
-            std::lock_guard<std::mutex> held(where_lock);
-            draw_where(own, where);
-        }
     }
     g.drawImageAt(image, 0, 0);
     web.frames().publish(move::pack(image));
@@ -104,7 +102,11 @@ void WebLayer::service() {
     if (now < next_look) return;
     next_look = now + look_interval;
     auto network = Network::now();
-    Where looked {network.usb(), network.wifi(), web.port(), web.pairing().paired()};
+    Where looked;
+    looked.usb = network.usb();
+    looked.wifi = network.wifi();
+    looked.port = web.port();
+    looked.paired = web.pairing().paired();
     {
         std::lock_guard<std::mutex> held(where_lock);
         where = looked;

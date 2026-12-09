@@ -425,27 +425,24 @@ void test_layer(const fs::path& scratch) {
     CHECK(image.getPixelAt(1, 1).getBrightness() > 0.5f); // the app's drawing reached the screen
     CHECK(layer.status().find("app=yes web=") == 0);
 
-    // Shift + Capture: the address sheet; its buttons are its own until Back.
+    // Shift + Capture is the app's (it clears what Capture would keep): its press and its release reach it, and
+    // no sheet takes the buttons after (Kerem, 2026-12-09: where the page is shows in Setup > WEB PAGE).
     session.shift = true;
     layer.surface(button(move::Button::Capture, true));
     session.shift = false;
     layer.surface(button(move::Button::Capture, false));
-    CHECK(layer.showing_where() && app.seen.empty());
+    CHECK(app.seen.size() == 2 && app.seen[0].index == uint8_t(move::Button::Capture) && app.seen[0].pressed && !app.seen[1].pressed);
     layer.surface(button(move::Button::Loop, true));
     layer.surface(button(move::Button::Loop, false));
-    CHECK(app.seen.size() == 1 && !app.seen[0].pressed); // the release only
-    move::SurfaceEvent pad;
-    pad.input.kind = move::Input::Kind::Pad;
-    pad.input.pressed = true;
-    layer.surface(pad);
-    CHECK(app.seen.size() == 2); // pads still play
-    layer.surface(button(move::Button::Back, true));
-    CHECK(!layer.showing_where());
-    layer.surface(button(move::Button::Back, false));
-    layer.surface(button(move::Button::Loop, true));
-    CHECK(app.seen.size() == 4); // Back's release, then Loop: the app's again
+    CHECK(app.seen.size() == 4);
 
-    // A Wi-Fi browser's code: on the screen and the page's mirror; Back refuses.
+    // Where the page is, for Setup > WEB PAGE: the port served, no browser paired, no code asked for.
+    auto where = layer.where_now();
+    CHECK(where.port != 0 && where.port == layer.page().port());
+    CHECK(where.paired == 0 && where.code.empty() && where.seconds == 0);
+
+    // A Wi-Fi browser's code: on the screen and the page's mirror, and in where_now() for WEB PAGE; while it
+    // shows its buttons are the sheet's (releases still reach the app, pads still play); Back refuses.
     auto now = Clock::now();
     CHECK(layer.page().pairing().ask("10.0.0.5", now).status == 200);
     {
@@ -454,11 +451,27 @@ void test_layer(const fs::path& scratch) {
     }
     CHECK(layer.page().frames().count() == 2);
     CHECK(image.getPixelAt(1, 1).getBrightness() > 0.5f && image.getPixelAt(23, 1).getBrightness() > 0.5f); // the rail
+    where = layer.where_now();
+    CHECK(where.code.size() == 6 && where.code == layer.page().pairing().shown(Clock::now()).code);
+    CHECK(where.seconds > 0 && where.seconds <= 90);
     size_t before = app.seen.size();
+    layer.surface(button(move::Button::Loop, true));
+    layer.surface(button(move::Button::Loop, false));
+    CHECK(app.seen.size() == before + 1 && !app.seen.back().pressed); // the release only
+    move::SurfaceEvent pad;
+    pad.input.kind = move::Input::Kind::Pad;
+    pad.input.pressed = true;
+    layer.surface(pad);
+    CHECK(app.seen.size() == before + 2); // pads still play
+    before = app.seen.size();
     layer.surface(button(move::Button::Back, true));
     CHECK(app.seen.size() == before);
     unsigned seconds = 0;
     CHECK(layer.page().pairing().state("10.0.0.5", Clock::now(), seconds) == "refused");
+    CHECK(layer.where_now().code.empty());
+    layer.surface(button(move::Button::Back, false));
+    layer.surface(button(move::Button::Loop, true));
+    CHECK(app.seen.size() == before + 2); // Back's release, then Loop: the app's again
 
     // A file put into Melodee's folder from the page: the app's browser and projects look again, once.
     web::Request up = request("POST", "/api/upload", {{"path", ""}, {"name", "Snare.wav"}});

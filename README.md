@@ -247,7 +247,8 @@ Three parts so far:
   the Move shows six digits for 90 seconds, the browser types them and is
   paired until Melodee stops; Back on the Move, time running out or five
   wrong tries refuse (a browser refused waits five minutes to ask again).
-  Shift + Capture shows the page's addresses. Load lists
+  Setup's WEB PAGE (Shift + Step 2) shows the page's addresses and a
+  waiting Wi-Fi browser's code. Load lists
   Melodee's folder as a place (MELODEE), so a sample uploaded there loads
   onto a pad. The page runs on threads of its own, never the audio thread;
   `--web-port` moves it, `--no-web` leaves it off.
@@ -437,7 +438,7 @@ the tap's click and the sound in the waveform is what you hear.
 | --- | --- |
 | `src/move/` | move-base. `app.h` the `App` interface (sample-base's hooks plus `audio_event`); `runtime.*` the threads; `host.*` what a host shares with them; `spi_host.cpp`, `spi_device.*`, `spi_protocol.*` the Move's device and a simulated one; `jack_host.cpp` the JACK host (libjack loaded at run time); `audio.h` blocks and the reblocker; `controls.*`, `lights.*`, `display.*`, `font.*`, `latency.h`, `tools.*`; `realtime.*` the helper asked for realtime, `memory.*` memory locked as it is touched, `speech.*` and `schwung_tts.h` Schwung's speech |
 | `src/ui/` | the interface kit for the Rail design (docs/UI.md), and its mockups (`--ui-mockups DIR`) |
-| `src/web/` | Melodee's web page: `http.*` the server, `pairing.*` who may use it (the USB cable, or a code), `web_page.*` its answers and Melodee's folder, `web_layer.*` the page around the app (the screen's frames, its screens on the Move, Shift + Capture), `screens.*` those screens, `web_bundle.*` and `static/` the page itself |
+| `src/web/` | Melodee's web page: `http.*` the server, `pairing.*` who may use it (the USB cable, or a code), `web_page.*` its answers and Melodee's folder, `web_layer.*` the page around the app (the screen's frames, its pairing screens on the Move, where the page is for Setup's WEB PAGE), `screens.*` those screens, `web_bundle.*` and `static/` the page itself |
 | `src/app/` | Melodee on the Move: `melodee_app.*` the app (thin: what every screen shares), `studio.*` Melodee's `Project` and `EngineHost` and what the screens share, `sequencer.*` and `seq_edit.*` the sequencer, `screen.*` a screen and the registry, `screens/` one file a screen, `project_store.*` the project file, `schwung_api.h` and `module_host.*` Schwung's modules (behind Melodee's `PluginRunner`), `canvas_page.*` their own pages' scripts in QuickJS, `module_probe.*` trying them, `previews.*` its screens offline |
 | `src/spike/` | the spike app |
 | `src/boot/` | `unblock_signals.c`: `module/boot-entry.sh` starts again through it, since MoveLauncher hands its children INT, USR1 and TERM blocked; `heal.c`: the tool's privileged helper, SCHED_FIFO for melodee-move's audio thread ("Realtime there too") |

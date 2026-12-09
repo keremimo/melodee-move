@@ -16,6 +16,7 @@
 #include "app/project_store.h"
 #include "move/app.h"
 #include "move/queues.h"
+#include "web/screens.h"
 #include "melodee/engine/auto_chop.h"
 #include "melodee/engine/engine_host.h"
 #include "melodee/engine/onsets.h"
@@ -397,6 +398,10 @@ public:
     unsigned options_track = 0; // whose options Shift + a track button opened
     // How the Move is doing, for Setup's About (MelodeeApp fills it from the runtime's session).
     struct Machine { float cpu_percent = 0; unsigned peak_us = 0; unsigned late = 0; std::string version; } machine;
+    // Where Melodee's web page is, for Setup's WEB PAGE (screens/setup.cpp): its addresses and port, and the
+    // code a Wi-Fi browser waits to type. main.cpp hands it the web layer's (src/web/web_layer.h); empty: no
+    // page (--no-web, the tests). Called under `lock`.
+    std::function<web::Where()> web_page;
     // The pads held, bit n pad n (physical), as the runtime saw them when
     // the lights were last asked for (MelodeeApp::lights()). For the lights.
     uint32_t pads_held = 0;

@@ -373,11 +373,39 @@ void test_setup_and_tracks() {
         CHECK(again.studio().settings_more.count("other_area") && again.studio().settings_more.at("other_word") == "other_word 7");
         CHECK(!again.studio().settings_more.count("full") && !again.studio().settings_more.count("usb_full"));
     }
-    // ABOUT, past PADS, LIGHTS, then move-midi's MIDI and MIDI SYNC and
-    // move-web's WEB PAGE where those screens are here, AUTOSAVE (a push
-    // turns it off, again on) and USAGE LOG. No FEATURES: the Move is always Full.
-    int doors = (studio.screen("midi-config") ? 2 : 0) + (studio.screen("web-page") ? 1 : 0);
+    // WEB PAGE, past PADS, LIGHTS, then move-midi's MIDI and MIDI SYNC where
+    // those screens are here: where Melodee's web page is (Kerem, 2026-12-09:
+    // Shift + Capture, which showed it, clears what Capture keeps again). No
+    // page here (main.cpp's web layer says where): it says so.
+    int doors = studio.screen("midi-config") ? 2 : 0;
+    CHECK(!studio.web_page);
     turn_wheel(melodee, 2 + doors);
+    press(melodee, Button::MainPush);
+    CHECK(has(status(), "page=web-page") && has(status(), "webpage_port=0 ") && has(status(), "webpage_code=none"));
+    press(melodee, Button::Back);
+    CHECK(has(status(), "page=setup") && has(status(), "setup_row=" + std::to_string(2 + doors) + " "));
+    // The web layer's: the USB and Wi-Fi addresses, the port, a Wi-Fi browser's code waiting (in the log as
+    // waiting, never its digits). The wheel turns nothing; a push or Back is Setup again.
+    studio.web_page = [] {
+        web::Where at;
+        at.usb = "172.16.42.1";
+        at.wifi = "192.168.1.23";
+        at.port = 8080;
+        at.code = "482913";
+        at.seconds = 80;
+        return at;
+    };
+    press(melodee, Button::MainPush);
+    CHECK(has(status(), "page=web-page") && has(status(), "webpage_port=8080 ") && has(status(), "webpage_usb=172.16.42.1 "));
+    CHECK(has(status(), "webpage_wifi=192.168.1.23 ") && has(status(), "webpage_code=waiting") && !has(status(), "482913"));
+    turn_wheel(melodee, 1);
+    CHECK(has(status(), "page=web-page"));
+    press(melodee, Button::MainPush);
+    CHECK(has(status(), "page=setup"));
+    studio.web_page = nullptr;
+    // AUTOSAVE, next (a push turns it off, again on), and USAGE LOG, then
+    // ABOUT. No FEATURES: the Move is always Full.
+    turn_wheel(melodee, 1);
     press(melodee, Button::MainPush);
     CHECK(!studio.settings.autosave);
     press(melodee, Button::MainPush);
