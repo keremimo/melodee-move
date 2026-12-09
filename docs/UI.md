@@ -111,10 +111,11 @@ reverse), **CLOUD** (position, size, density, scan, spread, on).
 Schwung's own screens, pixel for pixel ("perfectly replicate Schwung's GUI").
 A synth track's Device View stays Melodee's, laid out as Schwung's chain
 editor: along the top the track's mix, **ARP and CHORD** (Melodee's MIDI
-effects, before the module as Schwung's MIDI FX boxes are; struck through
-while off), the module, its effects and the plus. On the module the knobs are
-its box's knobs as in Schwung's chain editor (its root's declared knobs, else
-its first child level's, else `chain_params` in order).
+effects, before the module as Schwung's MIDI FX boxes are, on all the track
+plays: its pads, its steps, MIDI in; struck through while off), the module,
+its effects and the plus. On the module the knobs are its box's knobs as in
+Schwung's chain editor (its root's declared knobs, else its first child
+level's, else `chain_params` in order).
 
 - **Push** on the module: **into its pages**. Shift + push: swap it (the
   modules, the REPLACE question first). Delete + push: remove it (the track
@@ -697,18 +698,21 @@ it. `docs/ui/midi.png` is the sheet (`src/ui/mockups_midi.cpp`).
   items along the top (the track, its sound, FX1, FX2), the page's title,
   its knobs as names and values (a channel, `POLY`, `-12`: values a bar
   cannot say), the detail line the last message out and the bar and beat.
-  Shift + the wheel walks its ten pages, as a module's: **DEVICE**
+  Shift + the wheel walks its twelve pages, as a module's: **DEVICE**
   (channel, delay in ms), **PROGRAM** (bank MSB and LSB, program, this
   pattern's own), **CC 1-8**, **CC 9-16**, **CC 17-24** (24 slots, recorded
   as motion), **EXPRESS** (bend, how pad pressure goes out), **PADS** (Keys
   or Drums, the last pad's note with its General MIDI name), **AUDIO** (the
   Move's input as the track's sound: L, R or both, monitor, level),
   **SYSEX** (a `.syx` from `Melodee/SysEx`, sent as the project loads; knob
-  3 turned up sends it, the detail line counting), and last **INSTRUMENT**:
-  one row, AUTO SAMPLE, which the push opens on the instrument the track
-  plays (Kerem, 2026-12-09: as a module track's Module page has it; "Auto
-  sample" under "Instruments"). Its rail says `10`, the rail's four letters
-  having no room for `10/10`.
+  3 turned up sends it, the detail line counting), then **ARP** and
+  **CHORD**, a keygroup's pages (Instruments): MIDI effects on all the track
+  plays (its pads, its steps, MIDI in) before it goes out on the track's
+  channel; and last **INSTRUMENT**: one row, AUTO SAMPLE, which the push
+  opens on the instrument the track plays (Kerem, 2026-12-09: as a module
+  track's Module page has it; "Auto sample" under "Instruments"). The rail
+  names these three `ARP`, `CHRD` and `INST`, its four letters having no
+  room for `10/12`.
 - **What a slot sends**: Shift + a knob on a CC page (the Move's second
   parameter): touched, the knob large says what it sends (`CC 74`, `NRPN
   300`, `BEND`), and turned, changes it (Kerem, 2026-11-20). A touched knob
@@ -738,7 +742,7 @@ it. `docs/ui/midi.png` is the sheet (`src/ui/mockups_midi.cpp`).
 
 | Screen | Rail | Subject | Detail |
 | --- | --- | --- | --- |
-| MIDI track, a page | `MIDI` / track / page `n/10` (the last `10`) | items, the page's title, 8 knob names and values (INSTRUMENT: its row, AUTO SAMPLE) | last message out; bar and beat (INSTRUMENT: `PUSH: AUTO SAMPLE`) |
+| MIDI track, a page | `MIDI` / track / page `n/12` (`ARP`, `CHRD`, `INST` on ARP, CHORD and INSTRUMENT) | items, the page's title, 8 knob names and values (ARP and CHORD as a keygroup's; INSTRUMENT: its row, AUTO SAMPLE) | last message out; bar and beat (ARP and CHORD: mode and rate; type and voicing; INSTRUMENT: `PUSH: AUTO SAMPLE`) |
 | A slot's address (Shift + knob) | `KNOB` / knob / `ADR` | `KNOB n SENDS`, the address large, a bar | its General MIDI name |
 | Sounds | `LOAD` / track / `SND` | the sounds, starred `*` | the filter, `SHIFT: OPT` |
 | Sound options (Shift held) | `OPT` / track / `SND` | SAVE SOUND, STAR, SHOW | |
@@ -1132,6 +1136,19 @@ Arp, Plus and Minus the octave, Shift + Plus / Minus a scale degree
 - **CHORD** (every note track's page): on, type (Triad, Dia 7, Sus2, Sus4,
   Power, Dia 9), voicing (Close, Open, Drop 2, Spread), inversion, hold;
   the last chord drawn on two octaves of keys.
+- **Where they work** (Kerem, 2026-12-09): on a keygroup the arp takes what
+  its pads and MIDI in play, and CHORD is the pads' chords. On a **MIDI
+  track** and a **module track** both are MIDI effects on everything the
+  track plays, its pads, its steps and MIDI in alike, as Schwung's MIDI FX
+  come before the synth (`src/app/note_fx.h`): CHORD first, each note
+  stacked in the key as a pad playing it would (In-Key and Chromatic; not
+  on Prog or Drums), then the arp, on a clock kept as a keygroup's is (the
+  tempo's, from Play and again from a count-in's end; stopped, from the
+  first key held). A MIDI track's notes go out on its channel, a module
+  track's into the module. Note Repeat comes first: with it on the arp is
+  off, as on the pads. Seq Record writes the notes played there, not the
+  arp's (a keygroup's arp writes its own); a module track's print plays
+  them as the track does, its arp from the print's start.
 - **Keys & Scale** (Shift + Step 9), the Move's list: MODE (the Move's
   In-Key and Chromatic, then Melodee's Prog and Drums), ROWS (Octaves or
   4ths), KEY, SCALE (Melodee's thirteen, which the project file keeps), and
@@ -1157,9 +1174,10 @@ Arp, Plus and Minus the octave, Shift + Plus / Minus a scale degree
   step lights bright while Shift is held.
 - **A module track's knobs are the module's own**: a track opens on the
   module's first page (Webstream's and Radio Garden's Browse, where they ask
-  for it first); ARP and CHORD follow its pages. Melodee's FILTER, ECHO and
-  SPACE macros are not on the Move (Kerem, 2026-11-20: Schwung's controls
-  take the knobs); a project's are let go as it opens.
+  for it first); ARP and CHORD are the items before it in the Device View
+  (A module's pages). Melodee's FILTER, ECHO and SPACE macros are not on
+  the Move (Kerem, 2026-11-20: Schwung's controls take the knobs); a
+  project's are let go as it opens.
 - **Auto sample**: a module track (the last row of its Module page) or a
   MIDI track's instrument (the row of its last page, INSTRUMENT) played a
   key at a time into an MPC keygroup program on a new keygroup track. The

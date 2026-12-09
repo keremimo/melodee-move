@@ -3,14 +3,16 @@
 // the Device View's items along the top (the track, its sound, FX1, FX2:
 // the wheel walks them, the push opens the sound's browser), the page's
 // knobs as names and values, the last message out. Shift + the wheel walks
-// its ten pages, as a module's: DEVICE, PROGRAM, CC 1-8, 9-16, 17-24,
-// EXPRESS, PADS, AUDIO, SYSEX, and last INSTRUMENT, whose row AUTO SAMPLE
-// the push opens (the instrument outside into a keygroup program, as a
-// module's Module page has it; Kerem, 2026-12-09). On a CC page Shift + a
-// knob is what that slot sends (Kerem, 2026-11-20: the Move's second
-// parameter): touched, it shows; turned, it changes. The track's parameters
-// are Melodee's MIDI engine's (engine/midi_engine.h), so motion, undo and
-// the file come with them.
+// its twelve pages, as a module's: DEVICE, PROGRAM, CC 1-8, 9-16, 17-24,
+// EXPRESS, PADS, AUDIO, SYSEX, then ARP and CHORD as every note track has
+// them (note_pages.h), which work on all the track plays on its way out
+// (note_fx.h: its pads, its steps, MIDI in), and last INSTRUMENT, whose row
+// AUTO SAMPLE the push opens (the instrument outside into a keygroup
+// program, as a module's Module page has it; Kerem, 2026-12-09). On a CC
+// page Shift + a knob is what that slot sends (Kerem, 2026-11-20: the Move's
+// second parameter): touched, it shows; turned, it changes. The track's
+// parameters are Melodee's MIDI engine's (engine/midi_engine.h), so motion,
+// undo and the file come with them.
 #include "app/pad_layout.h"
 #include "app/screens/note_pages.h"
 #include "melodee/engine/engine_info.h"
@@ -26,9 +28,9 @@ namespace mt = melodee::midi_track;
 using melodee::Command;
 
 constexpr int lowest_octave = -3, highest_octave = 4;
-enum Page { Device, Program, Cc1, Cc2, Cc3, Express, Pads, Audio, Sysex, Instrument, PageCount };
+enum Page { Device, Program, Cc1, Cc2, Cc3, Express, Pads, Audio, Sysex, Arp, Chord, Instrument, PageCount };
 const char* const titles[] {"DEVICE  USB MIDI", "PROGRAM", "CC 1-8", "CC 9-16", "CC 17-24", "EXPRESS", "PADS", "AUDIO  LINE IN", "SYSEX",
-                            "INSTRUMENT"};
+                            "ARP", "CHORD", "INSTRUMENT"};
 static_assert(sizeof(titles) / sizeof(titles[0]) == PageCount, "a title a page");
 
 // A slot's address as its cell names it, in four characters.
@@ -51,8 +53,14 @@ std::string long_label(int address) {
     return label;
 }
 std::string off_or(int value, int shift = 0) { return value <= 0 ? "OFF" : std::to_string(value + shift); }
-// The page on the rail, "3/10"; the tenth "10" alone, the rail's four letters having no room for "/10" after it.
-std::string page_text(int page) { return page + 1 < 10 ? std::to_string(page + 1) + "/" + std::to_string(PageCount) : std::to_string(page + 1); }
+// The page on the rail, "3/12"; ARP, CHORD and INSTRUMENT by name, as a module track's items say them: the rail's
+// four letters have no room for "10/12".
+std::string page_text(int page) {
+    if (page == Arp) return "ARP";
+    if (page == Chord) return "CHRD";
+    if (page == Instrument) return "INST";
+    return std::to_string(page + 1) + "/" + std::to_string(PageCount);
+}
 const char* audio_name(int value) {
     static const char* const names[] {"NONE", "L", "R", "L+R", "MIC", "USB"};
     return names[std::clamp(value, 0, 5)];
@@ -120,6 +128,7 @@ public:
     }
     Knob knob(unsigned n) const override {
         if (n >= 8) return {};
+        if (note_page()) return note_page_knob(studio, studio.track(), note_page_of(), n);
         if (slot_page() && studio.shift) {
             int address = slot_address(n);
             return {"KNOB " + std::to_string(n + 1) + " SENDS", mt::slot_label(address), float(address + 1) / float(mt::address_last + 1)};
@@ -158,6 +167,12 @@ public:
             ui::detail(g, long_label(address).substr(0, 16));
             return;
         }
+        if (note_page()) { // ARP and CHORD as a keygroup's and a module track's are drawn
+            draw_note_page(g, studio, studio.track(), note_page_of(), note_page_right(studio, studio.track(), note_page_of()));
+            auto [left, right] = note_page_detail(studio, studio.track(), note_page_of());
+            ui::detail(g, left, right);
+            return;
+        }
         move::draw_text(g, ui::content_x + 1, 11, title());
         if (page == Instrument) { // a row, not knobs: the push opens it
             ui::list(g, ui::content(21, 9), {"AUTO SAMPLE"}, 0, 1);
@@ -183,6 +198,8 @@ private:
     struct Cell { std::string name, value, long_name; float fraction = 0; };
 
     bool slot_page() const { return page >= Cc1 && page <= Cc3; }
+    bool note_page() const { return page == Arp || page == Chord; }
+    NotePage note_page_of() const { return page == Arp ? NotePage::Arp : NotePage::Chord; }
     bool drums() const { return studio.current().layout == melodee::PadLayout::Drums; }
     unsigned drum_pad(unsigned logical) const { return (16u * studio.current().bank + logical) % melodee::sampler_pads; } // the bank's, by logical pad
     // The physical pad the last drum lies on, if it is in view (-1 if not, or not Drums).
@@ -278,6 +295,7 @@ private:
 
     void turn(unsigned n, int delta) {
         auto& track = studio.current();
+        if (note_page()) { note_page_turn(studio, studio.track(), note_page_of(), n, delta); return; }
         switch (page) {
         case Device: if (n == 0) step(mt::Channel, delta); else if (n == 1) step(mt::Delay, delta); break;
         case Program:

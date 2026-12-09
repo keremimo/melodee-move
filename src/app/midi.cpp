@@ -368,7 +368,10 @@ void Midi::note_in(Studio& studio, unsigned t, int key, int velocity, bool down,
     studio.sequencer().midi_key(t, plays, velocity, down); // Seq Record, Step Edit's ENTRY and Capture take it as a pad's
     Command c {down ? Type::NoteOn : Type::NoteOff, uint8_t(t), uint8_t(echo ? 0 : 1), uint16_t(plays), int16_t(down ? std::max(velocity, 1) : 0)};
     if (track.repeat) { c.type = Type::RepeatKey; c.pattern = 0; c.value = int16_t(down ? velocity : 0); }
-    else if (track.arp) { c.type = Type::ArpKey; c.pattern = 0; c.value = int16_t(down ? velocity : 0); if (!down && track.arp_latch) return; }
+    else if (track.arp && !studio.note_fx_track(t)) { // a MIDI or module track's arp takes its notes as they leave it (note_fx.h)
+        c.type = Type::ArpKey; c.pattern = 0; c.value = int16_t(down ? velocity : 0);
+        if (!down && track.arp_latch) return;
+    }
     const auto& clock = studio.host().audio_clock();
     if (ns && clock.known() && (c.type == Type::NoteOn || c.type == Type::NoteOff)) { // to the frame it came at, a block on
         c.timed = true;
@@ -641,6 +644,7 @@ void Midi::put_sysex(const uint8_t* bytes, size_t size) {
 }
 
 void Midi::do_panic() {
+    for (auto& f : fx) f.reset(); // the MIDI tracks' arps let their keys go; their notes end below
     pending.keep_if([](const MidiOutEvent& e) { return e.kind != MidiOutEvent::Kind::NoteOn; });
     for (uint8_t channel = 0; channel < 16; ++channel) {
         put(uint8_t(0xb0 | channel), 120, 0);
@@ -695,21 +699,90 @@ void Midi::deliver(const MidiOutEvent& e) {
     }
 }
 
-void Midi::after_render(melodee::EngineHost& host) {
+void Midi::queue(const MidiOutEvent& e) {
+    // Played by hand: now. The rest when its frame is heard: the block it falls in.
+    int64_t due = e.live ? 0 : int64_t(e.frame);
+    if (e.live && (e.kind == MidiOutEvent::Kind::NoteOn || e.kind == MidiOutEvent::Kind::NoteOff))
+        superseded.fetch_add(pending.supersede(e, due), std::memory_order_relaxed);
+    if (pending.full()) { deliver(e); return; }
+    pending.add(e, due);
+}
+
+// A MIDI track's ARP or CHORD note: as the engine host would have sent it, at the frame it falls on (the engine
+// host's frames: held back here as it holds back its own), or at once when it came of a note played by hand.
+void Midi::FxOut::fx_note(uint64_t at, uint8_t key, uint8_t velocity, bool live) {
+    MidiOutEvent e {velocity ? MidiOutEvent::Kind::NoteOn : MidiOutEvent::Kind::NoteOff, channel, key, velocity, 0, 0};
+    e.dest = dest;
+    e.track = track;
+    if (velocity) {
+        channels[key] = channel;
+        dests[key] = dest;
+    } else if (channels[key]) { // it ends where it began
+        e.channel = channels[key];
+        e.dest = dests[key];
+    }
+    e.live = live;
+    e.made_ns = live ? made_ns : 0;
+    e.frame = at + (live ? delay : held_back);
+    midi->queue(e);
+}
+
+void Midi::FxOut::fx_pressure(uint64_t at, uint8_t key, uint8_t value, bool live) {
+    MidiOutEvent e {MidiOutEvent::Kind::PolyPressure, channels[key] ? channels[key] : channel, key, value, 0, 0};
+    e.dest = channels[key] ? dests[key] : dest;
+    e.track = track;
+    e.live = live;
+    e.made_ns = live ? made_ns : 0;
+    e.frame = at + (live ? delay : held_back);
+    midi->queue(e);
+}
+
+void Midi::after_render(melodee::EngineHost& host, const NoteFxHub* hub) {
     // Every render is one block; the engine counts its frames the same way
     // (a block parked or rendered silent counts too).
     frames_end = host.blocks_rendered() * block_frames;
     unsigned asked = panics_asked.load(std::memory_order_acquire);
     if (asked != panics_done) { panics_done = asked; do_panic(); }
+    // The MIDI tracks' ARP and CHORD, as set for this block (note_fx.h).
+    bool any_fx = false;
+    if (hub) {
+        const auto& board = hub->boards.front();
+        const uint64_t compensation = host.compensation();
+        for (unsigned t = 0; t < track_count; ++t) {
+            const NoteFxSettings& settings = board.tracks[t].midi ? board.tracks[t] : no_note_fx; // a module track's: its runner's
+            if (!settings.active() && !fx[t].active()) continue;
+            auto& out = fx_out[t];
+            out.midi = this;
+            out.track = uint8_t(t);
+            if (settings.midi) { // where its notes go (one passing through says so too)
+                out.channel = settings.channel;
+                out.dest = melodee::midi_track::dest_of(settings.port);
+            }
+            out.delay = settings.delay;
+            out.held_back = compensation + settings.delay;
+            fx[t].begin(hub->clock, settings, t, out);
+            any_fx = any_fx || fx[t].active();
+        }
+    }
     MidiOutEvent e;
     while (host.take_midi(e)) {
-        // Played by hand: now. The rest when its frame is heard: the block it falls in.
-        int64_t due = e.live ? 0 : int64_t(e.frame);
-        if (e.live && (e.kind == MidiOutEvent::Kind::NoteOn || e.kind == MidiOutEvent::Kind::NoteOff))
-            superseded.fetch_add(pending.supersede(e, due), std::memory_order_relaxed);
-        if (pending.full()) { deliver(e); continue; }
-        pending.add(e, due);
+        using K = MidiOutEvent::Kind;
+        if (any_fx && e.track < track_count && fx[e.track].active() && (e.kind == K::NoteOn || e.kind == K::NoteOff || e.kind == K::PolyPressure)) {
+            // Back to the engine host's own frame, where the arps' clock counts.
+            auto& out = fx_out[e.track];
+            out.channel = e.channel;
+            out.dest = e.dest;
+            out.made_ns = e.made_ns;
+            const uint64_t back = e.live ? out.delay : out.held_back;
+            const uint64_t at = e.frame > back ? e.frame - back : 0;
+            const bool taken = e.kind == K::PolyPressure ? fx[e.track].pressure(at, e.a, e.b, e.live)
+                                                         : fx[e.track].note(at, e.a, e.kind == K::NoteOn ? e.b : 0, e.live);
+            if (taken) continue;
+        }
+        queue(e);
     }
+    if (any_fx)
+        for (auto& f : fx) if (f.active()) f.run(frames_end); // the arps' notes in this block
     unsigned sent = 0;
     while (sent < pending.size() && pending[sent].due < int64_t(frames_end)) deliver(pending[sent++].event);
     pending.drop_front(sent);

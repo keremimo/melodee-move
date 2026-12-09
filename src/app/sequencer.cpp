@@ -1204,7 +1204,9 @@ void Sequencer::input(const move::SurfaceEvent& event) {
             return;
         }
         const auto& track = studio.project().tracks[unsigned(t) % melodee::track_count];
-        bool repeats = track.repeat || track.arp; // the engine writes what it plays
+        // The engine writes what Note Repeat and a keygroup's arp play; a MIDI or module track's ARP plays what is
+        // written (note_fx.h), so its pads are written as they are.
+        bool repeats = track.repeat || (track.arp && !studio.note_fx_track(unsigned(t)));
         pad_slices[in.index] = -1;
         if (rec && !repeats && unsigned(t) == take_track && studio.playing()) {
             bool early = studio.host().count_in() != 0;
@@ -1284,7 +1286,7 @@ void Sequencer::midi_key(unsigned t, int key, int velocity, bool down) {
         return;
     }
     const auto& track = studio.project().tracks[t];
-    if (rec && !(track.repeat || track.arp) && t == take_track && studio.playing()) { // the engine writes what it repeats
+    if (rec && !(track.repeat || (track.arp && !studio.note_fx_track(t))) && t == take_track && studio.playing()) { // the engine writes what it repeats
         bool early = studio.host().count_in() != 0;
         if (early && studio.host().count_in_ticks() > melodee::sixteenth_ticks) return; // counting in: not yet
         write_note(key, velocity, studio.host().position_of(t), ticks, early); // heard within the block it came in

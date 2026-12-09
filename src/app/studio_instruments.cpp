@@ -101,8 +101,28 @@ void Studio::sync_keyed_roots() {
 namespace app {
 
 void Studio::publish_pads() {
-    fill_pad_map(pad_maps.back(), *song, selected, shifts[selected], full_level.load(std::memory_order_relaxed));
+    fill_pad_map(pad_maps.back(), *song, selected, shifts[selected], full_level.load(std::memory_order_relaxed), note_fx_track(selected));
     pad_maps.publish();
+    publish_note_fx(); // and every track's ARP and CHORD where they are its own (note_fx.h)
+}
+
+bool Studio::note_fx_track(unsigned t) const {
+    const TrackKind made = kind(t % melodee::track_count);
+    return made == TrackKind::Midi || made == TrackKind::Synth;
+}
+
+void Studio::publish_note_fx() {
+    uint16_t own = 0;
+    for (unsigned t = 0; t < melodee::track_count; ++t) if (note_fx_track(t)) own = uint16_t(own | 1u << t);
+    NoteFxBoard board;
+    fill_note_fx(board, *song, own, melodee::dsp::sample_rate());
+    bool changed = !fx_sent_once || board.swing != fx_sent.swing || board.bar != fx_sent.bar;
+    for (unsigned t = 0; t < melodee::track_count && !changed; ++t) changed = !same(board.tracks[t], fx_sent.tracks[t]);
+    if (!changed) return;
+    fx_sent = board;
+    fx_sent_once = true;
+    note_fx.boards.back() = board;
+    note_fx.boards.publish();
 }
 
 void Studio::send_arp(unsigned t) {

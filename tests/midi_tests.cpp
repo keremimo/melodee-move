@@ -4,10 +4,13 @@
 // played by hand at once, the clocks, panic, a paced SysEx, a module's
 // MIDI), MIDI in (notes, a MIDI track's echo and its loop guard, Remote,
 // program change, Thru, MIDI clock and MTC in), the settings and the
-// project's MVMO section. A test binary of its own, beside move-tests.
+// project's MVMO section; ARP and CHORD on a MIDI track and a module track
+// (app/note_fx.h). A test binary of its own, beside move-tests.
 #include "app/auto_sampler.h"
 #include "app/melodee_app.h"
 #include "app/midi.h"
+#include "app/new_project.h"
+#include "app/note_fx.h"
 #include "app/pad_layout.h"
 #include "app/screen.h"
 #include "app/sequencer.h"
@@ -21,10 +24,12 @@
 #include "move/spi_protocol.h"
 #include "move/display.h"
 #include "move/tools.h"
+#include <array>
 #include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iostream>
 #include <memory>
 #include <sstream>
@@ -605,10 +610,31 @@ void test_screens() {
     CHECK(has(*rig.melodee, "midi_page=9"));
     std::this_thread::sleep_for(std::chrono::milliseconds(1700));
     snap(*rig.melodee, "sysex");
-    // INSTRUMENT, the last page: its row AUTO SAMPLE, the push opens the sheet, its check listening at the track's
-    // INPUT (L+R, set above). Back stops the check, Back again leaves; the page back to SYSEX.
+    // ARP and CHORD after the track's own pages, as every note track has them (note_pages.h): knob 1 each on,
+    // ARP's knob 3 its rate.
     hand.shift([&] { hand.wheel(1); });
     CHECK(has(*rig.melodee, "midi_page=10"));
+    hand.knob(0, 1);
+    hand.knob(2, -2);
+    { std::lock_guard<std::mutex> hold(studio.lock); CHECK(studio.current().arp && studio.current().arp_rate == 2); }
+    std::this_thread::sleep_for(std::chrono::milliseconds(1700));
+    snap(*rig.melodee, "arp");
+    hand.shift([&] { hand.wheel(1); });
+    CHECK(has(*rig.melodee, "midi_page=11"));
+    hand.knob(0, 1);
+    { std::lock_guard<std::mutex> hold(studio.lock); CHECK(studio.current().chord); }
+    std::this_thread::sleep_for(std::chrono::milliseconds(1700));
+    snap(*rig.melodee, "chord");
+    hand.knob(0, -1);
+    hand.shift([&] { hand.wheel(-1); });
+    hand.knob(0, -1);
+    hand.shift([&] { hand.wheel(-1); }); // SYSEX again, both off
+    CHECK(has(*rig.melodee, "midi_page=9"));
+    { std::lock_guard<std::mutex> hold(studio.lock); CHECK(!studio.current().arp && !studio.current().chord); }
+    // INSTRUMENT, the last page (past ARP and CHORD): its row AUTO SAMPLE, the push opens the sheet, its check
+    // listening at the track's INPUT (L+R, set above). Back stops the check, Back again leaves; the page back to SYSEX.
+    hand.shift([&] { hand.wheel(1); hand.wheel(1); hand.wheel(1); });
+    CHECK(has(*rig.melodee, "midi_page=12"));
     snap(*rig.melodee, "instrument");
     hand.press(Button::MainPush);
     CHECK(has(*rig.melodee, "page=auto-sample") && has(*rig.melodee, "auto_input=3"));
@@ -616,9 +642,9 @@ void test_screens() {
     hand.press(Button::Back);
     CHECK(has(*rig.melodee, "page=auto-sample") && has(*rig.melodee, "auto_sheet=IDLE"));
     hand.press(Button::Back);
-    CHECK(has(*rig.melodee, "page=midi-play") && has(*rig.melodee, "midi_page=10"));
+    CHECK(has(*rig.melodee, "page=midi-play") && has(*rig.melodee, "midi_page=12"));
     { std::lock_guard<std::mutex> hold(studio.lock); CHECK(studio.auto_input() < 0); }
-    hand.shift([&] { hand.wheel(-1); });
+    hand.shift([&] { hand.wheel(-1); hand.wheel(-1); hand.wheel(-1); });
     CHECK(has(*rig.melodee, "midi_page=9"));
     // The wheel to the sound, push: Sounds; the wheel loads as it turns; Shift held: options.
     hand.wheel(1);
@@ -741,6 +767,455 @@ void test_setup_trigger() {
     CHECK(!(setup && stand_in));
 }
 
+// ---------------------------------------------------------------- ARP and CHORD (app/note_fx.h)
+
+// Where the effects' notes went, frame by frame.
+struct FxHeard final : app::NoteFxOut {
+    struct Note { uint64_t at; int key, velocity; bool live; };
+    std::vector<Note> notes;
+    std::array<int, 128> sounding {}; // each key's notes on, less those ended
+    void fx_note(uint64_t at, uint8_t key, uint8_t velocity, bool live) override {
+        notes.push_back({at, key, velocity, live});
+        sounding[key] += velocity ? 1 : -1;
+    }
+    bool quiet() const { for (int n : sounding) if (n) return false; return true; }
+    void fx_pressure(uint64_t, uint8_t, uint8_t, bool) override {}
+    std::vector<Note> ons() const { std::vector<Note> v; for (const auto& n : notes) if (n.velocity) v.push_back(n); return v; }
+    std::vector<Note> offs() const { std::vector<Note> v; for (const auto& n : notes) if (!n.velocity) v.push_back(n); return v; }
+};
+
+// The effects alone, blocks of 128 frames at 44.1 kHz and 120 BPM: an arp
+// tick 229.6875 frames, an eighth (1/8, 48 ticks) 11025.
+void test_note_fx_frames() {
+    constexpr unsigned frames = 128;
+    constexpr uint64_t eighth = 11025, gate = 6615; // 60% of it
+    app::ArpClock clock;
+    app::NoteFx fx;
+    FxHeard heard;
+    app::NoteFxSettings s;
+    s.arp = true;
+    s.mode = uint8_t(melodee::ArpMode::Up);
+    s.rate = 2; // 1/8
+    s.gate = 60;
+    unsigned swing = 50;
+    uint64_t at = 0;
+    bool running = true, restart = true;
+    // A block: the clock set, the effects begun, `during` (notes in), the arp run to its end, the clock on.
+    auto block = [&](auto&& during) {
+        clock.begin(at, frames, 1200, 44100.0, swing, running, restart);
+        restart = false;
+        fx.begin(clock, s, 2, heard);
+        during(at);
+        fx.run(at + frames);
+        clock.finish();
+        at += frames;
+    };
+    auto blocks = [&](int n) { for (int k = 0; k < n; ++k) block([](uint64_t) {}); };
+    auto starts = [&](const std::vector<uint64_t>& want, const std::vector<int>& keys) {
+        auto ons = heard.ons();
+        bool right = ons.size() == want.size();
+        for (size_t k = 0; right && k < want.size(); ++k) right = ons[k].at == want[k] && ons[k].key == keys[k] && !ons[k].live;
+        return right;
+    };
+    // Playing from frame 0, two keys held from its first frame: Up, an eighth each, each ended at 60% of it.
+    block([&](uint64_t now) { fx.note(now, 64, 100, false); fx.note(now, 60, 90, false); });
+    blocks(400); // to 51328
+    CHECK(starts({0, eighth, 2 * eighth, 3 * eighth, 4 * eighth}, {60, 64, 60, 64, 60}));
+    auto offs = heard.offs();
+    CHECK(offs.size() == 5 && offs[0].at == gate && offs[1].at == eighth + gate && offs[4].at == 4 * eighth + gate);
+    CHECK(heard.ons().size() == 5 && heard.ons()[0].velocity == 90 && heard.ons()[1].velocity == 100);
+    // Let go: no note more, the one sounding ends when it would have.
+    heard.notes.clear();
+    block([&](uint64_t now) { fx.note(now, 60, 0, false); fx.note(now, 64, 0, false); });
+    blocks(200);
+    CHECK(heard.ons().empty() && heard.offs().empty() && heard.quiet()); // the fifth ended at 50715, before
+    // The project's swing (60): every second eighth 9.6 ticks late (2205 frames); Play starts the clock again.
+    swing = 60;
+    restart = true;
+    const uint64_t played = at;
+    heard.notes.clear();
+    block([&](uint64_t now) { fx.note(now, 60, 100, false); });
+    blocks(300);
+    CHECK(starts({played, played + eighth + 2205, played + 2 * eighth, played + 3 * eighth + 2205}, {60, 60, 60, 60}));
+    block([&](uint64_t now) { fx.note(now, 60, 0, false); });
+    blocks(100);
+    swing = 50;
+    // Stopped, a first key mid-block starts the clock where it fell: its note at once, then an eighth on.
+    running = false;
+    heard.notes.clear();
+    const uint64_t struck = at + 40;
+    block([&](uint64_t now) { fx.note(now + 40, 62, 80, true); });
+    blocks(200);
+    CHECK(starts({struck, struck + eighth, struck + 2 * eighth}, {62, 62, 62}));
+    // HOLD (latch): let go, it plays on; a key struck with none held starts afresh with that key alone.
+    s.latch = true;
+    heard.notes.clear();
+    block([&](uint64_t now) { fx.note(now, 62, 0, true); });
+    blocks(100);
+    CHECK(heard.ons().size() == 1 && heard.ons()[0].key == 62); // still going
+    heard.notes.clear();
+    block([&](uint64_t now) { fx.note(now, 67, 80, true); fx.note(now, 67, 0, true); });
+    blocks(200);
+    auto latched = heard.ons();
+    CHECK(latched.size() >= 2 && latched[0].key == 67 && latched[1].key == 67);
+    // ARP off: what it plays ends at once, its keys go.
+    s.arp = false;
+    s.latch = false;
+    block([](uint64_t) {});
+    blocks(10);
+    CHECK(heard.quiet() && !fx.active());
+    // CHORD (C major, a triad): a note of the key stacks the key's thirds; one outside it the major triad above
+    // itself. As it came: at once when played by hand.
+    auto project = app::new_project();
+    project->root = 0;
+    project->scale = 0;
+    auto& track = project->tracks[1];
+    app::set_keys_mode(track, app::KeysMode::InKey, false);
+    track.chord_type = 0;
+    s.chord = true;
+    s.key = app::chord_key(*project, track);
+    heard.notes.clear();
+    block([&](uint64_t now) { fx.note(now + 5, 62, 100, true); });
+    auto chord = heard.ons();
+    CHECK(chord.size() == 3 && chord[0].key == 62 && chord[1].key == 65 && chord[2].key == 69 && chord[0].live && chord[0].at == at - frames + 5);
+    block([&](uint64_t now) { fx.note(now, 62, 0, true); fx.note(now, 61, 100, true); fx.note(now, 61, 0, true); });
+    CHECK(heard.offs().size() == 6 && heard.ons().size() == 6 && heard.ons()[3].key == 61 && heard.ons()[4].key == 65 && heard.ons()[5].key == 68);
+    // CHORD's HOLD: a chord let go sounds on until the next note.
+    s.hold = true;
+    heard.notes.clear();
+    block([&](uint64_t now) { fx.note(now, 60, 100, true); fx.note(now, 60, 0, true); });
+    CHECK(heard.ons().size() == 3 && heard.offs().empty());
+    block([&](uint64_t now) { fx.note(now, 64, 100, true); });
+    CHECK(heard.offs().size() == 3 && heard.ons().size() == 6 && heard.ons()[3].key == 64);
+    block([&](uint64_t now) { fx.note(now, 64, 0, true); });
+    s.hold = false;
+    block([](uint64_t) {}); // HOLD off: the chord kept ends
+    CHECK(heard.offs().size() == 6);
+    // CHORD then ARP: one key, its chord arpeggiated.
+    s.arp = true;
+    running = true;
+    restart = true;
+    heard.notes.clear();
+    const uint64_t from = at;
+    block([&](uint64_t now) { fx.note(now, 60, 100, false); });
+    blocks(300);
+    CHECK(starts({from, from + eighth, from + 2 * eighth, from + 3 * eighth}, {60, 64, 67, 60}));
+    // Muted (or soloed out): it steps on, nothing sounds.
+    s.heard = false;
+    heard.notes.clear();
+    blocks(200);
+    CHECK(heard.ons().empty());
+    s.heard = true;
+    block([&](uint64_t now) { fx.note(now, 60, 0, false); });
+    blocks(100);
+    CHECK(heard.quiet()); // every note it started, ended
+    // Off: a note goes on as it came.
+    s = {};
+    block([&](uint64_t now) { CHECK(!fx.note(now, 60, 100, false) && !fx.note(now, 60, 0, false)); });
+}
+
+// The clock as the studio keeps it for the tracks, and a MIDI track's notes
+// as they go out (the block they go out with): 120 BPM, blocks of 128
+// frames, an eighth 86.1 blocks.
+void test_note_fx() {
+    Rig rig("note-fx");
+    rig.midi_track(2); // channel 3
+    {
+        std::lock_guard<std::mutex> hold(rig.studio().lock);
+        auto& project = rig.studio().project();
+        project.root = 0;
+        project.scale = 0; // C major
+        project.swing = 50;
+        rig.studio().set_tempo(1200);
+        rig.studio().set_keys(2, app::KeysMode::InKey, false);
+        project.tracks[2].chord = true;
+        project.tracks[2].chord_type = 0; // a triad of the key
+        rig.studio().changed_playing(2);
+    }
+    rig.pump();
+    rig.blocks(2);
+    // CHORD: a note in (on channel 1 the selected track's) goes out as its chord on the track's channel, and ends so.
+    rig.in_message({0x90, 60, 90});
+    auto sent = rig.blocks(2);
+    CHECK(count_of(sent, 0x92) == 3 && count_of(sent, 0x92, 60) == 1 && count_of(sent, 0x92, 64) == 1 && count_of(sent, 0x92, 67) == 1);
+    rig.in_message({0x80, 60, 0});
+    sent = rig.blocks(2);
+    CHECK(count_of(sent, 0x82) == 3 && count_of(sent, 0x82, 64) == 1 && count_of(sent, 0x82, 67) == 1);
+    // A pad: its own note to the effects, stacked once (not the pads' chord stacked again).
+    std::array<int, app::most_keys> chord {};
+    unsigned notes = 0;
+    int low = 0, third = 0;
+    {
+        std::lock_guard<std::mutex> hold(rig.studio().lock);
+        const auto& project = rig.studio().project();
+        const auto& track = project.tracks[2];
+        low = app::pad_notes(project, track, 0, 0, false).keys[0];
+        third = app::pad_notes(project, track, 2, 0, false).keys[0];
+        notes = app::chord_keys(app::chord_key(project, track), low, chord);
+    }
+    rig.melodee->audio_event(make_event(0x90, pad_note(0), 100));
+    sent = rig.blocks(2);
+    CHECK(notes == 3 && count_of(sent, 0x92) == notes && low < third);
+    for (unsigned k = 0; k < notes; ++k) CHECK(count_of(sent, 0x92, chord[k]) == 1);
+    rig.melodee->audio_event(make_event(0x80, pad_note(0), 0));
+    CHECK(count_of(rig.blocks(2), 0x82) == notes);
+    // ARP, Up, 1/8, gate 60%.
+    {
+        std::lock_guard<std::mutex> hold(rig.studio().lock);
+        auto& track = rig.studio().project().tracks[2];
+        track.chord = false;
+        track.arp = true;
+        track.arp_mode = uint8_t(melodee::ArpMode::Up);
+        track.arp_rate = 2;
+        track.arp_gate = 60;
+        track.arp_octaves = 1;
+        rig.studio().send_arp(2);
+    }
+    rig.pump();
+    rig.blocks(2);
+    struct Out { int block; uint8_t status, key; };
+    std::vector<Out> heard;
+    int clock = 0;
+    auto run = [&](int count) {
+        for (int k = 0; k < count; ++k, ++clock)
+            for (const auto& m : rig.block()) if ((m.bytes[0] & 0xe0) == 0x80) heard.push_back({clock, m.bytes[0], m.bytes[1]});
+    };
+    auto of = [&](uint8_t status) { std::vector<Out> v; for (const auto& o : heard) if (o.status == status) v.push_back(o); return v; };
+    // Note k an eighth (11025 frames) k times after the first: that many blocks of 128 on, or one more.
+    auto on_time = [](int first, int block, int k) { int d = block - first, e = k * 11025 / 128; return d == e || d == e + 1; };
+    auto in_time = [&](const std::vector<Out>& on, const std::vector<Out>& off, std::initializer_list<int> keys) {
+        bool right = on.size() == keys.size() && off.size() == keys.size();
+        int k = 0;
+        for (int key : keys) {
+            if (!right) break;
+            const int held = off[size_t(k)].block - on[size_t(k)].block; // 6615 frames: 51.7 blocks
+            right = on[size_t(k)].key == key && on_time(on[0].block, on[size_t(k)].block, k) && off[size_t(k)].key == key && (held == 51 || held == 52);
+            ++k;
+        }
+        return right;
+    };
+    // Stopped, two pads held: the first note at once, the two in turn an eighth apart; none more once let go.
+    rig.melodee->audio_event(make_event(0x90, pad_note(0), 100));
+    rig.melodee->audio_event(make_event(0x90, pad_note(2), 100));
+    run(300);
+    rig.melodee->audio_event(make_event(0x80, pad_note(0), 0));
+    rig.melodee->audio_event(make_event(0x80, pad_note(2), 0));
+    run(100);
+    auto on = of(0x92), off = of(0x82);
+    CHECK(!on.empty() && on[0].block <= 1);
+    CHECK(in_time(on, off, {low, third, low, third}));
+    CHECK(heard.size() == 8); // nothing else went out: not the pads' own notes
+    // Steps: the arp takes a step's notes as it takes a pad's, on the clock Play starts. Two notes half a bar long
+    // play four eighths from the bar's first frame, then nothing until the bar comes round.
+    {
+        std::lock_guard<std::mutex> hold(rig.studio().lock);
+        auto& seqr = rig.studio().sequencer();
+        auto& p = seqr.pattern(2, 0);
+        p.length = seqr.bar_ticks();
+        p.free = false;
+        p.events.clear();
+        for (uint8_t key : {64, 60}) {
+            melodee::Event e;
+            e.key = key;
+            e.length = seqr.bar_ticks() / 2;
+            p.events.push_back(e);
+        }
+        seqr.sync(2, 0);
+    }
+    rig.pump();
+    rig.blocks(2);
+    heard.clear();
+    clock = 0;
+    { std::lock_guard<std::mutex> hold(rig.studio().lock); rig.studio().play(); }
+    run(400);
+    { std::lock_guard<std::mutex> hold(rig.studio().lock); rig.studio().stop(); }
+    run(8);
+    on = of(0x92);
+    off = of(0x82);
+    CHECK(!on.empty() && on[0].block <= 1);
+    CHECK(in_time(on, off, {60, 64, 60, 64}));
+    // The track's channel is where they go: channel 5 now.
+    {
+        std::lock_guard<std::mutex> hold(rig.studio().lock);
+        rig.studio().project().tracks[2].params[mt::Channel] = 5;
+        rig.studio().send({melodee::Command::Type::Param, 2, 0, uint16_t(mt::Channel), 5});
+    }
+    rig.pump();
+    rig.blocks(2);
+    heard.clear();
+    rig.in_message({0x90, 62, 90});
+    run(100);
+    rig.in_message({0x80, 62, 0});
+    run(100);
+    auto count = [&](uint8_t status, int key) { unsigned n = 0; for (const auto& o : heard) n += o.status == status && (key < 0 || o.key == key); return n; };
+    CHECK(count(0x94, 62) == 2 && count(0x84, 62) == 2 && count(0x92, -1) == 0);
+    // Seq Record writes the notes played, not what the arp makes of them (a keygroup's arp writes its own notes).
+    auto& seq = rig.studio().sequencer();
+    {
+        std::lock_guard<std::mutex> hold(rig.studio().lock);
+        seq.clear_pattern(2, seq.number(2));
+        seq.workflow.count_in = false;
+        seq.record(true); // from stopped: Play, at once
+    }
+    rig.blocks(40);
+    rig.pump();
+    rig.in_message({0x90, 65, 90});
+    rig.blocks(200); // 25600 frames: 1114 ticks
+    rig.in_message({0x80, 65, 0});
+    rig.blocks(4);
+    {
+        std::lock_guard<std::mutex> hold(rig.studio().lock);
+        const auto& written = seq.pattern(2, seq.number(2)).events;
+        CHECK(seq.recording() && written.size() == 1);
+        if (!written.empty()) CHECK(written[0].key == 65 && written[0].length > 960);
+        seq.record(false);
+        rig.studio().stop();
+    }
+    rig.blocks(4);
+}
+
+// Play with a count-in (Seq Record's from stopped): a MIDI track's arp counts
+// from the take's first tick, as a keygroup's does (engine_host.cpp tick()).
+// In 5/8 the bar is no whole number of quarters: a quarter-note arp held
+// through it plays on that tick, not a quarter from the count-in's start.
+void test_note_fx_count_in() {
+    Rig rig("note-fx-count-in");
+    rig.midi_track(2); // channel 3
+    {
+        std::lock_guard<std::mutex> hold(rig.studio().lock);
+        auto& project = rig.studio().project();
+        project.swing = 50;
+        rig.studio().set_tempo(1200);
+        rig.studio().sequencer().set_signature(10 - int(project.signature)); // 5/8: 240 arp ticks
+        CHECK(project.time_signature().beats == 5 && project.time_signature().unit == 8);
+        auto& track = project.tracks[2];
+        track.arp = true;
+        track.arp_mode = uint8_t(melodee::ArpMode::Up);
+        track.arp_rate = 0; // 1/4: 96 ticks, 22050 frames
+        track.arp_gate = 50;
+        track.arp_octaves = 1;
+        rig.studio().send_arp(2);
+    }
+    rig.pump();
+    rig.blocks(2);
+    rig.in_message({0x90, 60, 90}); // held from before Play
+    rig.blocks(10);
+    {
+        std::lock_guard<std::mutex> hold(rig.studio().lock);
+        rig.studio().send({melodee::Command::Type::Play, 1}); // a bar's count-in first
+    }
+    std::vector<int> ons;
+    for (int b = 0; b < 700; ++b)
+        for (const auto& m : rig.block()) if (m.bytes[0] == 0x92) ons.push_back(b);
+    // From Play's block: the count-in's quarters (0, 96 and 192 ticks), the take's first (240: 55125 frames, block
+    // 430) and a quarter on (336: block 602), not 288 and 384 (blocks 516 and 688).
+    const bool right = ons.size() == 5 && ons[0] == 0 && ons[1] == 172 && ons[2] == 344 && ons[3] == 430 && ons[4] == 602;
+    CHECK(right);
+    if (!right) {
+        std::cerr << "  the arp's notes in blocks:";
+        for (int b : ons) std::cerr << ' ' << b;
+        std::cerr << '\n';
+    }
+    rig.in_message({0x80, 60, 0});
+    {
+        std::lock_guard<std::mutex> hold(rig.studio().lock);
+        rig.studio().stop();
+    }
+    rig.blocks(4);
+}
+
+// A module track: its notes reach the module as the effects make them (the
+// stand-in module logs each note on and off it is sent).
+void test_note_fx_module() {
+    const std::string home = "build/test-midi/note-fx-module";
+    std::filesystem::remove_all(home);
+    std::filesystem::create_directories(home + "/Projects");
+    app::MelodeeApp melodee("build/test-samples", home, "build/test-modules");
+    Session session;
+    melodee.attach(session);
+    melodee.audio_opened(AudioFormat {});
+    CHECK(melodee.restore_now().empty());
+    auto& studio = melodee.studio();
+    {
+        std::lock_guard<std::mutex> hold(studio.lock);
+        studio.select(1); // a new project's synth track
+    }
+    CHECK(melodee.load_module_now("fake").empty());
+    AudioBlock in {}, out {};
+    auto render = [&](int count) { for (int k = 0; k < count; ++k) { out.fill(0); melodee.render(in, out); } };
+    // The module's answer, asked as the screen asks (the audio thread answers between renders).
+    auto heard = [&] {
+        auto asked = std::async(std::launch::async, [&] { return melodee.ask_module("heard"); });
+        while (asked.wait_for(std::chrono::milliseconds(1)) != std::future_status::ready) render(1);
+        return asked.get();
+    };
+    auto forget = [&] {
+        {
+            std::lock_guard<std::mutex> hold(studio.lock);
+            studio.module_track(1)->player.set("heard", "");
+        }
+        render(2);
+    };
+    render(4);
+    std::array<int, app::most_keys> chord {};
+    unsigned notes = 0;
+    {
+        std::lock_guard<std::mutex> hold(studio.lock);
+        auto& project = studio.project();
+        project.root = 0;
+        project.scale = 0;
+        project.swing = 50;
+        studio.set_tempo(1200);
+        studio.set_keys(1, app::KeysMode::InKey, false);
+        auto& track = project.tracks[1];
+        track.chord = true;
+        track.chord_type = 0;
+        studio.changed_playing(1);
+        notes = app::chord_keys(app::chord_key(project, track), app::pad_notes(project, track, 0, 0, false).keys[0], chord);
+    }
+    render(2);
+    // CHORD: a pad's chord, as it sounds on a keygroup, made of the pad's own note on its way into the module.
+    forget();
+    melodee.audio_event(make_event(0x90, pad_note(0), 100));
+    render(4);
+    melodee.audio_event(make_event(0x80, pad_note(0), 0));
+    render(4);
+    std::string want;
+    for (unsigned k = 0; k < notes; ++k) want += (k ? " +" : "+") + std::to_string(chord[k]);
+    for (unsigned k = 0; k < notes; ++k) want += " -" + std::to_string(chord[k]);
+    CHECK(notes == 3 && heard() == want);
+    // ARP on its steps: two notes half a bar long, Up, 1/8 from Play: four eighths, each ended before the next.
+    {
+        std::lock_guard<std::mutex> hold(studio.lock);
+        auto& track = studio.project().tracks[1];
+        track.chord = false;
+        track.arp = true;
+        track.arp_mode = uint8_t(melodee::ArpMode::Up);
+        track.arp_rate = 2;
+        track.arp_gate = 60;
+        studio.send_arp(1);
+        auto& seqr = studio.sequencer();
+        auto& p = seqr.pattern(1, 0);
+        p.length = seqr.bar_ticks();
+        p.free = false;
+        p.events.clear();
+        for (uint8_t key : {64, 60}) {
+            melodee::Event e;
+            e.key = key;
+            e.length = seqr.bar_ticks() / 2;
+            p.events.push_back(e);
+        }
+        seqr.sync(1, 0);
+    }
+    render(2);
+    forget();
+    { std::lock_guard<std::mutex> hold(studio.lock); studio.play(); }
+    render(400);
+    { std::lock_guard<std::mutex> hold(studio.lock); studio.stop(); }
+    render(4);
+    CHECK(heard() == "+60 -60 +64 -64 +60 -60 +64 -64");
+}
+
 } // namespace
 
 int main() {
@@ -757,6 +1232,10 @@ int main() {
     test_saved();
     test_screens();
     test_setup_trigger();
+    test_note_fx_frames();
+    test_note_fx();
+    test_note_fx_count_in();
+    test_note_fx_module();
     test_cost();
     std::cout << "midi-tests: " << checks - failures << '/' << checks << " checks passed\n";
     return failures ? 1 : 0;

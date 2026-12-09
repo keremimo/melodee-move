@@ -316,7 +316,7 @@ Three parts so far:
   Config (Setup, Shift + Step 2) has the channels, pad MIDI in and out, MIDI
   clock and MTC in and out, Thru, program change, the Remote CCs and Panic.
   A MIDI track plays outside gear: its pages (DEVICE, PROGRAM, three of CC
-  slots, EXPRESS, PADS, AUDIO, SYSEX, INSTRUMENT: AUTO SAMPLE) on the knobs,
+  slots, EXPRESS, PADS, AUDIO, SYSEX, ARP, CHORD, INSTRUMENT: AUTO SAMPLE) on the knobs,
   Shift + the wheel walking them, its Sounds (`.mlds`) on the wheel's push. MIDI goes out with
   the exchange that carries the audio it is heard in (a block, 2.9 ms);
   `melodee-move --ctl 'melodee-midi 90 3c 64'` puts a message in,

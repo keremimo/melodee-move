@@ -8,8 +8,9 @@
 // The pages every note track's Play screen has (docs/UI.md, "Instruments"):
 // ARP and CHORD on every note track (a keygroup, a synth, a MIDI track).
 // Each is eight knobs; the knobs write the track's own fields and the
-// studio sends what the engine needs. Shared by the Play screens
-// (keys_play.cpp, synth_play.cpp; a MIDI track's screen may take them too).
+// studio sends what the engine needs (a module or MIDI track's own ARP and
+// CHORD take them from the pass that publishes the pads: note_fx.h).
+// Shared by the Play screens (keys_play.cpp, synth_play.cpp, midi_play.cpp).
 // A module track's knobs are otherwise the module's own: Melodee's FILTER,
 // ECHO and SPACE are not on the Move (Kerem, 2026-11-20).
 namespace app::screens {

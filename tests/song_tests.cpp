@@ -1007,6 +1007,65 @@ void test_pad_layouts() {
     app::set_pad_layout(app::PadLayout::Rows);
 }
 
+// A synth track's ARP plays in its print as it plays live (app/note_fx.h, on
+// the print's own clock): a step an eighth long, arpeggiated at 1/16 with a
+// gate of half, prints as two notes a sixteenth apart, a silence between.
+void test_synth_print_arp() {
+    std::string folder = "build/test-samples", home = "build/test-home-song-synth-arp", loop = folder + "/loop.wav";
+    write_project(home, loop);
+    Rig rig(folder, home, "build/test-modules");
+    {
+        std::lock_guard<std::mutex> guard(rig.studio().lock);
+        CHECK(rig.studio().new_track(2, app::TrackKind::Synth));
+    }
+    CHECK(rig.studio().load_module_now(2, "fake").empty());
+    auto& printer = rig.desk().printer();
+    unsigned tempo = 1200;
+    {
+        std::lock_guard<std::mutex> guard(rig.studio().lock);
+        auto& project = rig.studio().project();
+        project.swing = 50;
+        auto& track = project.tracks[2];
+        track.arp = true;
+        track.arp_mode = uint8_t(melodee::ArpMode::Up);
+        track.arp_rate = 4; // 1/16
+        track.arp_gate = 50;
+        rig.studio().send_arp(2);
+        auto& pattern = rig.studio().patterns().at[2][0];
+        pattern.length = project.bar_ticks();
+        pattern.events.clear();
+        melodee::Event e;
+        e.key = 60;
+        e.length = 480; // an eighth
+        e.velocity = 110;
+        pattern.events.push_back(e);
+        rig.desk().sync_pattern(2, 0);
+        tempo = rig.studio().tempo();
+        app::Printer::Job job;
+        job.track = 2;
+        job.patterns = {0};
+        CHECK(printer.start(job).empty());
+    }
+    CHECK(rig.until([&] { std::lock_guard<std::mutex> g(rig.studio().lock); return printer.frozen(2); }, 60));
+    std::vector<float> frames;
+    unsigned rate = 0, channels = 0;
+    CHECK(app::read_float_wav(home + "/Projects/Move Prints/" + melodee::print_file_name(2, 0), frames, rate, channels));
+    const size_t count = channels ? frames.size() / channels : 0;
+    auto loud = [&](size_t f) { return std::fabs(frames[f * channels]) > 0.01f; };
+    // The first loud frame, the first quiet one after it, the next loud one.
+    size_t on = 0;
+    while (on < count && !loud(on)) ++on;
+    size_t off = on;
+    while (off < count && loud(off)) ++off;
+    size_t again = off;
+    while (again < count && !loud(again)) ++again;
+    const double sixteenth = 240 * double(rate) * 60.0 / (tempo / 10.0) / melodee::ticks_per_quarter;
+    CHECK(rate > 0 && again < count);
+    // A module hears its notes a block of 128 at a time (SynthPlayer): each edge on that grid, the first in the
+    // first block. Without the arp the note would sound on, an eighth long.
+    CHECK(on < 128 && std::fabs(double(off - on) - sixteenth / 2) <= 128 && std::fabs(double(again - on) - sixteenth) <= 128);
+}
+
 // Song, EXPORT and PRINT driven by the Move's own controls, through the
 // bindings table (docs/MOVE_CONTROLS.md, "Song", "Print and freeze").
 void test_song_screens() {
@@ -1230,6 +1289,8 @@ int main() {
     test_open_while_printing();
     std::cerr << "test_synth_freeze\n";
     test_synth_freeze();
+    std::cerr << "test_synth_print_arp\n";
+    test_synth_print_arp();
     std::cerr << "test_song_screens\n";
     test_song_screens();
     std::cerr << "test_pad_layouts\n";

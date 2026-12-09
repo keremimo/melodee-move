@@ -58,6 +58,8 @@ struct PadNotes {
 // `shift`: Shift + Plus / Minus, the bottom-left pad that many notes of the
 // key up (In-Key; Chromatic a semitone each); not kept in the project.
 PadNotes pad_notes(const melodee::Project& project, const melodee::Track& track, unsigned pad, int shift = 0);
+// The same with CHORD on (`chord`) or off, whatever the track says.
+PadNotes pad_notes(const melodee::Project& project, const melodee::Track& track, unsigned pad, int shift, bool chord);
 // The key's notes held as a chord would be stored: lowest first.
 // The bank of 16 a Prog's or Drums' pads start at (Plus / Minus, Shift + Plus / Minus).
 unsigned keys_bank_count(const melodee::Track& track);
@@ -86,7 +88,24 @@ struct PadMap {
     bool chord_hold = false;    // CHORD's hold: a chord sounds on until the next pad
     std::array<PadNotes, keys_pads> pads {};
 };
-void fill_pad_map(PadMap& map, const melodee::Project& project, unsigned track, int shift, bool full_velocity);
+// `own_fx`: a MIDI or a module track, whose ARP and CHORD work on all it plays
+// (note_fx.h): its pads send their own notes, not a chord or the arp's keys.
+void fill_pad_map(PadMap& map, const melodee::Project& project, unsigned track, int shift, bool full_velocity, bool own_fx = false);
+
+// CHORD on a note that no pad worked out (a step, MIDI in; note_fx.h): the
+// chord a pad playing that note would, stacked in the key (In-Key's, or a
+// note outside the key as Chromatic's). The key is worked out under the
+// studio's lock (chord_key()); chord_keys() is arithmetic alone, for the
+// audio thread.
+struct ChordKey {
+    std::array<uint8_t, 12> degrees {};
+    uint8_t count = 1;  // the key's notes an octave
+    uint8_t root = 0;   // its root with the track's transpose, 0-11
+    uint16_t mask = 1;  // a bit a semitone above the root
+    uint8_t type = 1, voicing = 0, invert = 0; // CHORD's (model/chords.h)
+};
+ChordKey chord_key(const melodee::Project& project, const melodee::Track& track);
+unsigned chord_keys(const ChordKey& key, int note, std::array<int, most_keys>& out); // its notes, low to high
 
 // The arp's settings as Melodee's engine takes them (Command::Arp: index 0
 // on, 1 mode, 2 rate, 3 octaves, 4 gate), in the order to send them: the

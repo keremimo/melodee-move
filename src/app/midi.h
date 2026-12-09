@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
+#include "app/note_fx.h"
 #include "melodee/engine/midi_out.h"
 #include "melodee/model/limits.h"
 #include "melodee/model/midi_config.h"
@@ -115,8 +116,10 @@ public:
     // goes straight onto the wire, from any other through a ring.
     static void audio_thread();
     // After the engine host's render: its events into the queue, the ones
-    // heard in this block (or played by hand) onto the wire.
-    void after_render(melodee::EngineHost& host);
+    // heard in this block (or played by hand) onto the wire. A MIDI track's
+    // notes through its ARP and CHORD on the way (note_fx.h), with the
+    // studio's settings and clock (`fx`; none: as they come).
+    void after_render(melodee::EngineHost& host, const NoteFxHub* fx = nullptr);
     // What goes out with the next exchange.
     unsigned take(move::ExternalMidi* out, unsigned room);
 
@@ -157,7 +160,25 @@ private:
     void put_realtime(uint8_t status);
     void put_sysex(const uint8_t* bytes, size_t size); // a whole SysEx, in pieces, onto the wire
     void do_panic();
+    void queue(const melodee::MidiOutEvent& event); // into `pending` by when it is heard; played by hand, at once
     melodee::MidiOutQueue pending;
+    // Each MIDI track's ARP and CHORD (note_fx.h): what the engine host sent
+    // for the track goes through them; what they play goes out as the track's
+    // own notes would, on the channel and port its last note had.
+    struct FxOut final : NoteFxOut {
+        Midi* midi = nullptr;
+        uint8_t track = 0, channel = 1;
+        melodee::MidiDest dest = melodee::MidiDest::Config;
+        uint64_t held_back = 0;  // what the engine host adds to a note not played by hand: compensation and DELAY
+        uint32_t delay = 0;      // and to one played by hand: DELAY
+        int64_t made_ns = 0;     // a note played by hand: when the engine host sent it
+        std::array<uint8_t, 128> channels {};               // each note's channel and port as it began, for its end
+        std::array<melodee::MidiDest, 128> dests {};
+        void fx_note(uint64_t at, uint8_t key, uint8_t velocity, bool live) override;
+        void fx_pressure(uint64_t at, uint8_t key, uint8_t value, bool live) override;
+    };
+    std::array<NoteFx, melodee::track_count> fx;
+    std::array<FxOut, melodee::track_count> fx_out;
     struct Wire {
         static constexpr unsigned capacity = 1024;
         std::array<move::ExternalMidi, capacity> items {};

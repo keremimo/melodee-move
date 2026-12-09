@@ -461,6 +461,40 @@ void test_keys() {
     track.arp = false;
     app::fill_pad_map(map, *project, 1, 0, false);
     CHECK(map.route == app::PadMap::Route::Notes);
+    // A MIDI or module track's pads (`own_fx`): their own notes, neither the arp's keys nor a chord; its ARP and
+    // CHORD work on all the track plays (app/note_fx.h). CHORD there: the chord a pad playing the note would.
+    app::set_keys_mode(track, app::KeysMode::InKey, false);
+    track.arp = true;
+    track.chord = true;
+    track.chord_hold = true;
+    track.chord_type = 0;
+    app::fill_pad_map(map, *project, 1, 0, false, true);
+    CHECK(map.route == app::PadMap::Route::Notes && map.pads[1].count == 1 && !map.chord_hold);
+    CHECK(map.pads[1].keys[0] == app::pad_notes(*project, track, 1).keys[0]);
+    {
+        std::array<int, app::most_keys> keys {};
+        const auto key = app::chord_key(*project, track);
+        CHECK(app::chord_keys(key, 60, keys) == 3 && keys[0] == 60 && keys[1] == 64 && keys[2] == 67);
+        CHECK(app::chord_keys(key, 74, keys) == 3 && keys[0] == 74 && keys[1] == 77 && keys[2] == 81); // D minor
+        CHECK(app::chord_keys(key, 61, keys) == 3 && keys[0] == 61 && keys[1] == 65 && keys[2] == 68); // outside: major above
+        for (unsigned pad : {0u, 3u, 9u}) {
+            auto padded = app::pad_notes(*project, track, pad);
+            unsigned n = app::chord_keys(key, app::pad_notes(*project, track, pad, 0, false).keys[0], keys);
+            bool same = n == padded.count;
+            for (unsigned k = 0; same && k < n; ++k) same = keys[k] == padded.keys[k];
+            CHECK(same);
+        }
+        track.chord_type = 1; // Dia 7, first inversion
+        track.chord_invert = 1;
+        auto padded = app::pad_notes(*project, track, 2);
+        unsigned n = app::chord_keys(app::chord_key(*project, track), app::pad_notes(*project, track, 2, 0, false).keys[0], keys);
+        CHECK(n == 4 && padded.count == 4 && keys[0] == padded.keys[0] && keys[3] == padded.keys[3]);
+        track.chord_type = 0;
+        track.chord_invert = 0;
+    }
+    track.arp = false;
+    track.chord = false;
+    track.chord_hold = false;
     melodee::load_sound(project->tracks[0], melodee::EngineKind::Sampler, 0);
     app::fill_pad_map(map, *project, 0, 0, false);
     CHECK(map.route == app::PadMap::Route::None);
@@ -906,7 +940,7 @@ void test_auto_sample_midi_track() {
     run(2);
     CHECK(has(status(), "page=midi-play") && has(status(), "midi_page=1"));
     shift_wheel(-1);
-    CHECK(has(status(), "midi_page=10"));
+    CHECK(has(status(), "midi_page=12"));
     snap(melodee, "midi-instrument");
     button(Button::MainPush);
     CHECK(has(status(), "page=auto-sample") && has(status(), "auto_input=3"));

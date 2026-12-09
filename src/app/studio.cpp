@@ -384,7 +384,12 @@ Studio::~Studio() {
 
 void Studio::forward() {
     melodee::Command command;
-    while (commands.pop(command)) engine->send(command); // a full host queue counts it lost (status: dropped)
+    while (commands.pop(command)) {
+        // The arps' clock (note_fx.h) starts again where the engine host's does: Play from stopped, Locate playing.
+        if (command.type == Type::Play && !engine->playing()) fx_restart = fx_play_sent = true;
+        else if (command.type == Type::Locate && engine->playing() && !engine->song_playing()) fx_restart = true;
+        engine->send(command); // a full host queue counts it lost (status: dropped)
+    }
     // The service thread wants the engine parked (rebuild()): the Park goes
     // behind every command sent before it, from the queue's one producer.
     if (park_asked.load(std::memory_order_acquire) && !park_serial.load(std::memory_order_relaxed)) {
@@ -393,15 +398,42 @@ void Studio::forward() {
     }
 }
 
+void Studio::begin_note_fx() {
+    note_fx.boards.take();
+    const bool playing = engine->playing();
+    const bool counting = engine->count_in() != 0;
+    bool restart = fx_restart;
+    if (playing && !fx_playing) restart = true; // started from elsewhere (MIDI clock or MTC in)
+    const bool ended = playing && fx_counting && !counting && !restart; // a count-in ended in the last block
+    const auto& board = note_fx.boards.front();
+    if (restart) fx_count_end = fx_play_sent ? board.bar : no_count_end; // Play's count-in, if it has one, a bar from here
+    fx_restart = false;
+    fx_playing = playing || fx_play_sent; // a Play sent now plays from this block on
+    fx_play_sent = false;
+    fx_counting = counting;
+    auto& clock = note_fx.clock;
+    clock.begin(engine->blocks_rendered() * move::audio_frames, move::audio_frames, engine->tempo_now(), melodee::dsp::sample_rate(),
+                board.swing, playing, restart);
+    // The take's first tick: the engine host's arps count from 0 there (engine_host.cpp tick()), so this clock's too,
+    // on that tick; a count-in ended before it (the tempo changed), from here.
+    if (fx_count_end != no_count_end && !restart) {
+        if (!counting && !ended) fx_count_end = no_count_end; // Play without one
+        else if (fx_count_end <= clock.next || clock.frame_of(fx_count_end) < clock.end) { clock.count_from(fx_count_end); fx_count_end = no_count_end; }
+        else if (ended) { clock.count_from(clock.next); fx_count_end = no_count_end; }
+    }
+}
+
 void Studio::render(const move::AudioBlock& input, move::AudioBlock& output) {
     forward();
     module_input(input);
+    begin_note_fx(); // the module tracks' ARP and CHORD as the engine host renders them, the MIDI tracks' after
     engine->render(output.data(), move::audio_frames, speaker_quiet.load(std::memory_order_relaxed) ? 0.0f : volume.load(std::memory_order_relaxed),
                    input.data()); // Sampling: the speaker quiet while the mic would howl
     // Melodee's transport, for the modules that follow it (sequencer.h): stores only.
     set_module_transport(engine->playing(), engine->ticks() / double(melodee::ticks_per_quarter), audio_beats.load(std::memory_order_relaxed),
                          audio_unit.load(std::memory_order_relaxed));
-    midi.after_render(*engine); // what is heard in this block goes out with it
+    midi.after_render(*engine, &note_fx); // what is heard in this block goes out with it
+    note_fx.clock.finish();
     loop_desk->meter.process(input, output, loop_desk->measuring.load(std::memory_order_relaxed)); // the Looper's input delay, measured
 }
 
@@ -611,6 +643,7 @@ void Studio::apply_track(unsigned t) {
 
 ModuleTrack& Studio::make_module_track(unsigned t) {
     modules[t] = std::make_unique<ModuleTrack>();
+    modules[t]->runner.use_fx(&note_fx, int(t)); // its track's ARP and CHORD (note_fx.h)
     return *modules[t];
 }
 
@@ -1303,6 +1336,8 @@ bool Studio::move_track(unsigned from, unsigned to) {
     // Whole, mix strip and colour too, and what names either track by its number follows it (track_swap.h).
     const auto moved = move_swap::swap_tracks(*song, *bank, from, to);
     std::swap(modules[from], modules[to]);             // each module keeps its entry: the track names it
+    for (unsigned t : {from, to})                      // and plays that track's ARP and CHORD
+        if (modules[t]) modules[t]->runner.set_track(int(t));
     std::swap(shifts[from], shifts[to]);
     std::swap(pad_solos[from], pad_solos[to]);
     std::swap(move_extras.repeat_pressure[from], move_extras.repeat_pressure[to]); // Note Repeat's PRESSURE, the track's

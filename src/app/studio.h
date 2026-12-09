@@ -11,6 +11,7 @@
 #include <functional>
 #include "app/keys.h"
 #include "app/module_host.h"
+#include "app/note_fx.h"
 #include "app/schwung_pages.h"
 #include "app/pad_layout.h"
 #include "app/project_store.h"
@@ -94,16 +95,39 @@ std::unique_ptr<Sample> read_sample(const std::string& path, std::string& error,
 std::unique_ptr<Sample> make_sample(const std::string& path, std::unique_ptr<melodee::SampleData> data);
 
 // Melodee's PLUGIN track's plug-in, for one of Schwung's modules: the
-// engine host calls it on the audio thread (engine/plugin_engine.h).
-class SchwungRunner final : public melodee::PluginRunner {
+// engine host calls it on the audio thread (engine/plugin_engine.h). Its
+// track's ARP and CHORD (note_fx.h) work on the notes on their way into the
+// module, once use_fx() has given it the settings and the clock: the
+// studio's, or a print's own (prints.cpp); the auto sampler's runner plays
+// the notes as they come.
+class SchwungRunner final : public melodee::PluginRunner, private NoteFxOut {
 public:
     explicit SchwungRunner(SynthPlayer& player) : player(player) {}
-    void midi(uint8_t status, uint8_t data1, uint8_t data2) override { player.midi(status, data1, data2); }
-    void silence() override { player.midi(0xb0, 64, 0); player.midi(0xb0, 123, 0); }
-    void render(float* left, float* right, unsigned frames) override { player.render_add(left, right, frames); }
+    ~SchwungRunner() { fx.reset(); } // its arp lets the clock go
+    SchwungRunner(const SchwungRunner&) = delete;
+    SchwungRunner& operator=(const SchwungRunner&) = delete;
+    // Under the studio's lock, before the engine host has it; set_track()
+    // whenever the module moves to another track.
+    void use_fx(const NoteFxHub* hub, int track) { fx_hub = hub; set_track(track); }
+    void set_track(int track) { fx_track.store(track, std::memory_order_relaxed); }
+    void midi(uint8_t status, uint8_t data1, uint8_t data2) override;
+    void silence() override;
+    void render(float* left, float* right, unsigned frames) override;
+    uint64_t frames_rendered() const { return rendered; } // the render thread's: a print's clock counts them
 
 private:
+    void fx_note(uint64_t at, uint8_t key, uint8_t velocity, bool live) override;
+    void fx_pressure(uint64_t at, uint8_t key, uint8_t value, bool live) override;
+    bool fx_begin(); // this block's settings taken: true while the effects have anything to do
+    const NoteFxSettings& fx_settings(int track) const;
     SynthPlayer& player;
+    const NoteFxHub* fx_hub = nullptr;
+    std::atomic<int> fx_track {-1};
+    int fx_was = -1;                   // the track the effects last played for
+    NoteFx fx;
+    uint64_t fx_block = ~uint64_t(0);  // the clock's block rendered now
+    unsigned fx_at = 0;                // and its frames rendered so far
+    uint64_t rendered = 0;             // every frame rendered
 };
 
 // A track playing one of Schwung's modules: its player (whose runner the
@@ -573,6 +597,9 @@ public:
     // to the audio thread: whenever the model may have changed (each lights
     // pass, a track selected). Under `lock`.
     void publish_pads();
+    // A MIDI track or a module track: its ARP and CHORD work on all it plays,
+    // as note_fx.h's (its pads send their own notes; Seq Record writes them).
+    bool note_fx_track(unsigned track) const;
     // Shift + Step 10, the Move's Full Velocity: every pad at 127.
     bool full_velocity() const { return full_level.load(std::memory_order_relaxed); }
     void set_full_velocity(bool on) { full_level.store(on, std::memory_order_relaxed); publish_pads(); }
@@ -744,6 +771,21 @@ private:
     std::vector<std::unique_ptr<Sample>> samples_leaving; // another project's, until the audio thread lets them go
     std::vector<std::unique_ptr<Sample>> samples_printing; // let go by the audio thread, kept while a print reads them
     uint8_t free_plugin_entry() const;
+
+    // ARP and CHORD on the MIDI and module tracks (note_fx.h): each track's
+    // settings as published, and the arps' clock. Before `modules`, whose
+    // runners read it.
+    NoteFxHub note_fx;
+    NoteFxBoard fx_sent;        // under `lock`: the board published last
+    bool fx_sent_once = false;
+    void publish_note_fx();     // under `lock` (publish_pads()): the board, when it changed
+    void begin_note_fx();       // audio thread, before a block: the board taken, the clock set
+    // Audio thread: the clock starts again with a Play or Locate sent or a
+    // start from elsewhere (MIDI clock or MTC in), and counts from a
+    // count-in's end: Play's, a bar from it (fx_count_end, in its ticks).
+    bool fx_restart = false, fx_play_sent = false, fx_playing = false, fx_counting = false;
+    static constexpr uint32_t no_count_end = ~uint32_t(0);
+    uint32_t fx_count_end = no_count_end;
 
     std::unique_ptr<melodee::Project> song;
     std::unique_ptr<melodee::PatternBank> bank;

@@ -5,8 +5,9 @@
  * just enough of a synth to see the host's calls arrive. A square (or a
  * flat "sine" of half its height) while a note is held, its height the
  * level, the velocity and the pressure; ten presets, each setting the
- * level; get_param("note") the note held, "tempo" what the host's
- * schwung_move_info() says, "bpm" what get_bpm() says. set_param("stall",
+ * level; get_param("note") the note held, "heard" every note on and off
+ * it was sent ("+60 -60", until set_param("heard") clears it), "tempo"
+ * what the host's schwung_move_info() says, "bpm" what get_bpm() says. set_param("stall",
  * milliseconds) holds the caller up that long. "table" is chosen from
  * "table_list", an items list. Its page (page.js) sets "searched" to what
  * is typed into it.
@@ -57,6 +58,8 @@ typedef struct {
     int note, velocity, pressure;
     int phase;
     char searched[64];
+    char heard[4096];
+    int heard_length;
 } fake_t;
 
 static const host_api_v1_t *host;
@@ -82,6 +85,9 @@ static void on_midi(void *instance, const uint8_t *msg, int len, int source) {
     fake_t *fake = instance;
     if (len < 3) return;
     uint8_t kind = msg[0] & 0xf0;
+    if ((kind == 0x90 || kind == 0x80) && fake->heard_length < (int)sizeof fake->heard - 8)
+        fake->heard_length += snprintf(fake->heard + fake->heard_length, sizeof fake->heard - (size_t)fake->heard_length, "%s%c%d",
+                                       fake->heard_length ? " " : "", kind == 0x90 && msg[2] ? '+' : '-', msg[1]);
     if (kind == 0x90 && msg[2]) { fake->note = msg[1]; fake->velocity = msg[2]; fake->pressure = 0; }
     else if ((kind == 0x80 || kind == 0x90) && msg[1] == fake->note) fake->note = -1;
     else if (kind == 0xa0 && msg[1] == fake->note) fake->pressure = msg[2];
@@ -97,6 +103,7 @@ static void set_param(void *instance, const char *key, const char *val) {
     else if (!strcmp(key, "table")) fake->table = atoi(val);
     else if (!strcmp(key, "searched")) snprintf(fake->searched, sizeof fake->searched, "%s", val);
     else if (!strcmp(key, "stall")) usleep((useconds_t)atoi(val) * 1000); /* a module slow to set: milliseconds */
+    else if (!strcmp(key, "heard")) { fake->heard[0] = 0; fake->heard_length = 0; }
     else if (!strcmp(key, "state")) { /* its whole state, as a user preset keeps it: {"level":..,"wave":..,"table":..} */
         const char *at;
         if ((at = strstr(val, "\"level\":"))) fake->level = (float)atof(at + 8);
@@ -122,6 +129,7 @@ static int get_param(void *instance, const char *key, char *buf, int buf_len) {
     if (!strcmp(key, "preset_name")) return snprintf(buf, (size_t)buf_len, "Fake %d", fake->preset);
     if (!strcmp(key, "note")) return snprintf(buf, (size_t)buf_len, "%d", fake->note);
     if (!strcmp(key, "pressure")) return snprintf(buf, (size_t)buf_len, "%d", fake->pressure);
+    if (!strcmp(key, "heard")) return fake->heard_length ? snprintf(buf, (size_t)buf_len, "%s", fake->heard) : snprintf(buf, (size_t)buf_len, "none");
     if (!strcmp(key, "bpm")) return snprintf(buf, (size_t)buf_len, "%g", host && host->get_bpm ? host->get_bpm() : -1.0f);
     if (!strcmp(key, "tempo")) {
         /* As Schwung's move_info_read(): the host's own answer, found in the process. */

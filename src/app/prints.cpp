@@ -477,7 +477,9 @@ Printer::Result Printer::print_one(const Work& work, unsigned pattern) {
         while (!host->offer_sample(n, work.samples[n])) idle();
     }
     idle();
-    // A synth track: its own instance of the module, set as the live one.
+    // A synth track: its own instance of the module, set as the live one; its ARP and CHORD on a clock of the
+    // print's own (note_fx.h), kept below as the studio keeps its own (Studio::begin_note_fx()).
+    std::unique_ptr<NoteFxHub> note_fx;
     std::unique_ptr<LoadedModule> module;
     std::unique_ptr<SynthPlayer> player;
     std::unique_ptr<SchwungRunner> runner;
@@ -493,11 +495,22 @@ Printer::Result Printer::print_one(const Work& work, unsigned pattern) {
         host->offer_plugin(track.plugin, runner.get());
         idle();
         idle();
+        note_fx = std::make_unique<NoteFxHub>();
+        fill_note_fx(note_fx->boards.back(), *project, uint16_t(1u << t), rate);
+        note_fx->boards.publish();
+        note_fx->boards.take();
+        runner->use_fx(note_fx.get(), int(t));
     }
     uint32_t ticks = std::max<uint32_t>(1, melodee::played_pattern(bank->at[t][pattern], track.speed).length);
     auto r0 = Clock::now();
     uint64_t blocks = 0, total = 0;
     auto audio = melodee::render_print(*host, t, ticks, work.job.tap, work.job.tail, [&] {
+        if (note_fx) { // before each block: the last one's frames counted (a Ring print's may be short), this one's set
+            auto& clock = note_fx->clock;
+            const uint64_t at = runner->frames_rendered();
+            if (blocks) { clock.end = at; clock.finish(); }
+            clock.begin(at, melodee::EngineHost::block, host->tempo_now(), rate, note_fx->boards.front().swing, host->playing(), blocks == 0);
+        }
         if (blocks == 1) {
             uint64_t pass = host->tick_frame(ticks);
             total = pass * (work.job.tail == PrintTail::Loop ? 2 : 1) + (work.job.tail == PrintTail::Ring ? uint64_t(rate) : 0);
