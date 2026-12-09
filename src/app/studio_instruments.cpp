@@ -195,8 +195,16 @@ void Studio::note_pad(const move::Input& input, Went& went, int track, int16_t v
         break;
     case PadMap::Route::Repeat: all(went, Type::RepeatKey, 0); break;
     default:
-        if (map.chord_hold && went.count > 1) chord_held = went; // sounds on until the next pad
-        else all(went, Type::NoteOff, 0);
+        if (map.chord_hold && went.count > 1) { // sounds on until the next pad
+            // A chord held already (let go first, of pads held together) goes, as NoteFx's HOLD lets it: but for the
+            // keys this one sounds too, which its press struck again (a NoteOff ends every voice of a key).
+            for (unsigned k = 0; k < chord_held.count; ++k) {
+                bool shared = false;
+                for (unsigned j = 0; j < went.count && chord_held.track == went.track; ++j) shared = shared || went.keys[j] == chord_held.keys[k];
+                if (!shared) engine->send({Type::NoteOff, uint8_t(chord_held.track), 0, chord_held.keys[k], 0});
+            }
+            chord_held = went;
+        } else all(went, Type::NoteOff, 0);
         break;
     }
     went = {};

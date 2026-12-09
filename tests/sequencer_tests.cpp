@@ -22,6 +22,7 @@
 #include <array>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <thread>
@@ -1149,6 +1150,83 @@ void test_keys_lanes() {
     CHECK(p.motion.empty() && own().level == 100);
 }
 
+// CHORD with HOLD on a keygroup of zones (an SFZ's, whose voices end by their key): a chord let go sounds on till the
+// next pad. Two pads held together (chords with no key in common) and let go one after the other: the last
+// let go sounds on, the first going (Studio::note_pad(), as NoteFx's HOLD). HOLD off, the next pad takes the chord
+// held, its own going as it is let go: nothing sounds on after.
+void test_chord_hold() {
+    const std::string folder = "build/test-samples-chord-hold", home = "build/test-home-chord-hold";
+    std::filesystem::remove_all(folder);
+    std::filesystem::remove_all(home);
+    std::filesystem::create_directories(home + "/Projects");
+    std::filesystem::create_directories(folder);
+    {   // a steady tone, looped over every key: each key sounds as long as it is held
+        melodee::SampleData sine;
+        sine.rate = 44100;
+        sine.frames = 44100;
+        sine.left.resize(sine.frames);
+        for (uint32_t n = 0; n < sine.frames; ++n) sine.left[n] = 0.3f * std::sin(6.2831853f * 220.0f * float(n) / 44100.0f);
+        sine.right = sine.left;
+        CHECK(melodee::write_wav(folder + "/tone.wav", sine).empty());
+        std::ofstream sfz(folder + "/tone.sfz");
+        sfz << "<region> sample=tone.wav lokey=0 hikey=127 pitch_keycenter=57 loop_mode=loop_continuous loop_start=0 loop_end=44099 ampeg_release=0.05\n";
+    }
+    app::MelodeeApp melodee(folder, home, "build/test-no-modules");
+    Session session;
+    melodee.attach(session);
+    melodee.audio_opened(AudioFormat {});
+    CHECK(melodee.restore_now().empty());
+    auto& studio = melodee.studio();
+    constexpr unsigned t = 2; // track 3: a new project's 1 and 2 are a kit and a synth
+    {
+        std::lock_guard<std::mutex> guard(studio.lock);
+        CHECK(studio.new_track(t, app::TrackKind::Keys));
+        studio.select(t);
+        studio.jobs.push_back({folder + "/tone.sfz", t, 0});
+    }
+    melodee.service();
+    Hands h {melodee};
+    CHECK(has(h.status(), "page=keys-play") && studio.keys_sample(t));
+    {
+        std::lock_guard<std::mutex> guard(studio.lock);
+        studio.current().chord = true;
+        studio.current().chord_hold = true;
+        studio.publish_pads();
+    }
+    auto loudest = [&](int blocks) {
+        int32_t peak = 0;
+        for (int block = 0; block < blocks; ++block) {
+            h.out.fill(0);
+            melodee.render(h.in, h.out);
+            for (int32_t s : h.out) peak = std::max(peak, s == INT32_MIN ? INT32_MAX : std::abs(s));
+        }
+        return peak;
+    };
+    for (int n = 0; n < 50; ++n) { melodee.service(); h.render(4); } // the zones' audio landed
+    h.pad(0); // one chord, let go: held on
+    loudest(400);
+    CHECK(loudest(40) > to_s32(0.02f));
+    h.pad_down(0); // the next pad takes it; two held together, let go one after the other
+    h.render(2);
+    h.pad_down(1);
+    h.render(2);
+    h.pad_up(0);
+    h.render(2);
+    h.pad_up(1);
+    loudest(400);
+    CHECK(loudest(40) > to_s32(0.02f)); // the last let go, held on
+    {
+        std::lock_guard<std::mutex> guard(studio.lock);
+        studio.current().chord_hold = false;
+        studio.publish_pads();
+    }
+    h.render(2);
+    h.pad(1);
+    loudest(400); // the releases' tails
+    const int32_t left = loudest(40);
+    CHECK_SAID(left < to_s32(0.001f), left);
+}
+
 // An undo outside the tracks rebuilds the engine as it plays (Studio::rebuild(), the service thread's): its reload
 // stops the engine, which plays again from the Play it sends after. That stop is no Stop of the hands: Rec and
 // Song's Rec stay on through it, as the screen thread's tick sees the engine stopped in between.
@@ -1220,6 +1298,7 @@ int main() {
     test_app();
     test_links();
     test_keys_lanes();
+    test_chord_hold();
     test_rebuild_keeps_rec();
     std::cout << "sequencer-tests: " << checks - failures << " of " << checks << " checks passed\n";
     return failures ? 1 : 0;
