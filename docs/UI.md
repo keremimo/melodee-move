@@ -574,7 +574,7 @@ draws the real screens into `DIR/sequencer/`.
   (accent, condition, ratchet, chance, slide, tie, locks). Held with the
   Volume knob its velocity, the wheel its length, a later step its length up
   to it, Plus / Minus a semitone (long: an octave; a kit pad's pitch),
-  Left / Right a tenth of a step (Shift: a tick; long: a step), a pad that
+  Left / Right a tenth of a step (Shift: a 96th of a quarter; long: a step), a pad that
   pad's note in or out. **A knob** writes a lock of that knob's lane on the
   step (the Move's per-step automation; `LOCK` / step), its range red on
   the steps. **Push** turns the knobs to **TRIG** (Kerem, 2026-11-20):

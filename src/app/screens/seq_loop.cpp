@@ -41,6 +41,7 @@ public:
         unsigned t = studio.track(), n = seq.number(t);
         uint32_t bar = seq.bar_ticks();
         int held = use.held_step >= 0 ? int(first) + use.held_step : -1;
+        auto said_bar = [&](const char* what) { studio.say("BAR " + std::to_string(held + 1) + " " + what); };
         auto held_span = [&] { return seq::bar_span(unsigned(held), bar); };
         const int lane = -1; // a bar's notes, every pad's (12.4)
         switch (job) {
@@ -54,13 +55,28 @@ public:
             seq.set_loop(first + unsigned(use.index), first + unsigned(use.index) + 1);
             studio.say("LOOP " + loop_text());
             return true;
-        case Job::BarLength: if (held >= 0) { seq::add_length(p, held_span(), lane, use.delta * std::max(1, int(p.q()) / 10)); seq.sync(t, n); } return true;
-        case Job::BarVelocity: if (held >= 0) { seq::add_velocity(p, held_span(), lane, use.delta); seq.sync(t, n); } return true;
+        // A bar held: its notes edited at once, what changed said (the footer stays the bar picked).
+        case Job::BarLength:
+            if (held >= 0) { seq::add_length(p, held_span(), lane, use.delta * std::max(1, int(p.q()) / 10)); seq.sync(t, n); said_bar(use.delta > 0 ? "LONGER" : "SHORTER"); }
+            return true;
+        case Job::BarVelocity:
+            if (held >= 0) { seq::add_velocity(p, held_span(), lane, use.delta); seq.sync(t, n); said_bar(use.delta > 0 ? "LOUDER" : "SOFTER"); }
+            return true;
         case Job::TransposeBar:
-            if (held >= 0) { seq::transpose(p, held_span(), lane, use.control == bindings::Control::Plus ? 1 : -1, seq.kit()); seq.sync(t, n); }
+            if (held >= 0) {
+                bool up = use.control == bindings::Control::Plus;
+                seq::transpose(p, held_span(), lane, up ? 1 : -1, seq.kit());
+                seq.sync(t, n);
+                said_bar(up ? "UP" : "DOWN");
+            }
             return true;
         case Job::NudgeBar:
-            if (held >= 0) { seq::nudge(p, held_span(), lane, (use.control == bindings::Control::Right ? 1 : -1) * std::max(1, int(p.q()) / 10)); seq.sync(t, n); }
+            if (held >= 0) {
+                bool later = use.control == bindings::Control::Right;
+                seq::nudge(p, held_span(), lane, (later ? 1 : -1) * std::max(1, int(p.q()) / 10));
+                seq.sync(t, n);
+                said_bar(later ? "LATER" : "EARLIER");
+            }
             return true;
         case Job::NoteOnBar: {
             int key = studio.stamp(unsigned(use.index)).key.load(std::memory_order_acquire); // its own key, on every step
@@ -108,12 +124,13 @@ public:
         auto& p = seq.pattern();
         auto colour = studio.colour_of(studio.track());
         unsigned bars = seq::bars_of(p, seq.bar_ticks());
-        unsigned from = seq.loop_from(studio.track(), seq.number(studio.track())) & 0xffff;
+        unsigned packed = seq.loop_from(studio.track(), seq.number(studio.track()));
+        unsigned from = packed & 0xffff, to = packed ? packed >> 16 : bars; // the bars it loops, as draw() shows them
         int playing = playing_bar();
         bool pulse = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count() / 200 % 2;
         for (unsigned s = 0; s < step_count; ++s) {
             unsigned bar = first + s;
-            uint8_t shown = bar >= bars ? colour::off : int(bar) == selected ? colour::white : bar >= from ? colour.bright : colour::dark_grey;
+            uint8_t shown = bar >= bars ? colour::off : int(bar) == selected ? colour::white : bar >= from && bar < to ? colour.bright : colour::dark_grey;
             if (int(bar) == playing && pulse) shown = colour.dim; // the playhead pulses (1.2.0)
             lights.step(s, shown);
         }

@@ -179,7 +179,7 @@ public:
         for (const auto& guess : guesses) {
             char text[24];
             std::snprintf(text, sizeof text, "%u.%u BPM", guess.tenths / 10, guess.tenths % 10);
-            std::string left = text, right = std::to_string(guess.bars) + (guess.bars == 1 ? " BAR" : " BAR");
+            std::string left = text, right = std::to_string(guess.bars) + (guess.bars == 1 ? " BAR" : " BARS");
             rows.push_back(left + std::string(size_t(std::max(1, 16 - int(left.size()) - int(right.size()))), ' ') + right);
         }
         unsigned bpm = guesses.empty() ? studio.tempo() : guesses[chosen].tenths;

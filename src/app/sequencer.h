@@ -117,6 +117,7 @@ public:
     } workflow;
     std::string settings_text() const;           // lines for Move.settings
     bool setting_line(const std::string& line);  // one read back; false: not ours
+    void project_opened(const std::string& path); // the last one's Loop Mode loops and pages go
 
     // Seq Record (14.1).
     bool recording() const { return rec; }
@@ -212,7 +213,7 @@ private:
     melodee::Pattern copy_for(unsigned track, unsigned number) const;
     std::string screens_pad_name() const; // the last pad and its sample, as the card names it
 
-    std::array<int, melodee::track_count> pages {};
+    mutable std::array<int, melodee::track_count> pages {}; // page() keeps each within its pattern and spare page
     bool follow = true; // the steps follow the playhead's page while playing
     bool was_playing = false;
     // Steps held, as pressed (the first is the one held).
@@ -247,6 +248,7 @@ private:
     uint32_t ms_now() const;
     // Loop Mode's start bar, a pattern each (above 0: an editor's loop).
     std::map<unsigned, unsigned> loop_starts; // track * 128 + pattern
+    std::string loops_for;                    // the project they are set in (Move.settings keeps them a start)
     std::array<int, melodee::track_count> loop_sent {};
     // Lanes off (Mute + a knob's touch): left out of what the audio thread plays.
     std::map<uint64_t, bool> lanes_off;

@@ -131,7 +131,7 @@ public:
         for (unsigned pad = 0; pad < pad_count; ++pad) {
             unsigned row = 3 - pad_row(pad), column = pad_column(pad), t = bank + row, n = first + column;
             auto colour = studio.colour_of(t);
-            auto cell = cell_of(t, n);
+            auto cell = studio.project().tracks[t].used() ? cell_of(t, n) : ui::seq::Cell::Empty; // an empty track's row dark, as drawn
             uint8_t shown = cell == ui::seq::Cell::Empty ? colour::off : cell == ui::seq::Cell::Notes ? colour.dim
                           : cell == ui::seq::Cell::Playing ? colour.bright : cell == ui::seq::Cell::Queued ? (blink ? colour::green : colour::off)
                           : (blink ? colour.bright : colour.dim);

@@ -325,6 +325,8 @@ Studio::Studio(std::string library_folder, std::string home_folder, std::string 
     saving.push_back([this] { loop_desk->keep_values(); });
     opened.push_back([this](const std::string&) { loop_desk->reopen(); });
     opened.push_back([this](const std::string&) { sampler_shell->project_opened(); }); // its audio tracks' takes
+    opened.push_back([this](const std::string& now) { seq->project_opened(now); });   // Loop Mode's loops, the pages
+    seq->project_opened(path); // the loops Move.settings kept, if they are this project's
     set_module_tempo(song->tempo / 10.0f);
     audio_track.store(int(selected));
     audio_kind.store(int(kind(selected)));

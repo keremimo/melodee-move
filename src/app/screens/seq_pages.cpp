@@ -51,6 +51,7 @@ public:
     using Screen::Screen;
     bindings::Screen screen_kind() const override { return bindings::Screen::Play; }
     void enter() override { // the page left last, as Melodee's hub reopens it; Roll on the pattern's first note
+        if (page == Page::Lane && !studio.sequencer().kit()) page = Page::Follow; // LANE is a kit pad's: not on this track
         set_entry();
         focus = 0;
         marks.clear();

@@ -237,7 +237,14 @@ unsigned Sequencer::page() const {
             return unsigned(position) / std::max(1u, p.q()) / page_steps();
         }
     }
-    return unsigned(std::max(0, pages[t]));
+    // Within the pattern and its spare page, as set_page() keeps it: a length made
+    // shorter (Loop held + the wheel, SEQ's LEN) leaves no page past them, kept so (a
+    // step on the spare page then makes it a bar longer, the page staying on that bar).
+    auto& p = const_cast<Sequencer*>(this)->pattern();
+    unsigned steps = page_steps();
+    int last = int((p.length + p.q() * steps - 1) / std::max(1u, p.q() * steps));
+    pages[t] = std::clamp(pages[t], 0, std::max(0, last));
+    return unsigned(pages[t]);
 }
 
 void Sequencer::set_page(int to) {
@@ -1327,6 +1334,9 @@ void Sequencer::lights_steps(move::Lights& lights, Clock::time_point) {
         for (size_t k = p.motion_lower(span.from); k < p.motion.size() && p.motion[k].tick < span.to; ++k)
             if (p.motion[k].lock()) { lock_from = p.motion[k].tick; lock_to = std::max(lock_to, p.motion[k].tick + p.motion[k].hold); }
     }
+    // An editor's loop from a later bar (Loop Mode): the steps it leaves out grey, as past the end.
+    unsigned packed = loop_from(studio.track(), number(studio.track()));
+    uint32_t loop_start = (packed & 0xffff) * bar_ticks(), loop_end = packed ? (packed >> 16) * bar_ticks() : p.length;
     // Notes held over later steps: those steps brighter (9.5).
     for (unsigned s = 0; s < step_count; ++s) {
         if (s >= steps) { lights.step(s, colour::off); continue; }
@@ -1338,7 +1348,8 @@ void Sequencer::lights_steps(move::Lights& lights, Clock::time_point) {
         if (!notes)
             for (size_t k = 0; k < p.events.size() && p.events[k].tick < at; ++k)
                 if ((lane < 0 || p.events[k].key == unsigned(lane)) && p.events[k].tick + p.events[k].length > at) { covered = true; break; }
-        uint8_t shown = at >= p.length ? (notes ? colour::light_grey : colour::dark_grey) : notes ? colour::white : covered ? colour.bright : colour.dim;
+        bool out = at >= p.length || at < loop_start || at >= loop_end;
+        uint8_t shown = out ? (notes ? colour::light_grey : colour::dark_grey) : notes ? colour::white : covered ? colour.bright : colour.dim;
         if (lock_to > lock_from && at >= lock_from && at < lock_to) shown = colour::red;
         if (int(step) == playing_step) shown = colour::green;
         lights.step(s, shown);
@@ -1483,11 +1494,23 @@ std::string Sequencer::settings_text() const {
     out << "seq_quantize " << workflow.quantize << '\n' << "seq_count_in " << int(workflow.count_in) << '\n'
         << "seq_rec_quantize " << int(workflow.rec_quantize) << '\n' << "seq_max_bars " << workflow.max_bars << '\n'
         << "seq_click_rec " << int(workflow.click_rec_only) << '\n';
+    if (!loop_starts.empty()) out << "seq_loops_for " << studio.project_path() << '\n'; // the open project's
     for (const auto& [key, packed] : loop_starts) out << "seq_loop " << key << ' ' << packed << '\n';
     return out.str();
 }
 
+// Loop Mode's loops and the pages in view are a project's: another one opened
+// starts without them, and the ones Move.settings kept come back only on the
+// project they were set in.
+void Sequencer::project_opened(const std::string& path) {
+    if (path != loops_for) loop_starts.clear();
+    loops_for = path;
+    loop_sent.fill(-1);
+    pages.fill(0);
+}
+
 bool Sequencer::setting_line(const std::string& line) {
+    if (line.rfind("seq_loops_for ", 0) == 0) { loops_for = line.substr(14); return true; }
     std::istringstream fields(line);
     std::string word;
     unsigned value = 0, more = 0;

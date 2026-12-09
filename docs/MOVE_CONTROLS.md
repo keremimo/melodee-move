@@ -193,7 +193,7 @@ Session (a row a track of the bank, a column a pattern) and the Overview.
 | Step held + Plus or Minus | Transposes the notes a semitone | The same | done |
 | Step held + long Plus or Minus | Transposes the notes an octave | The same | done |
 | Step held + Left or Right | Nudges the notes a tenth of a step | The same | done |
-| Shift + Step held + Left or Right | Nudges a hundredth of a step | The same | done |
+| Shift + Step held + Left or Right | Nudges a hundredth of a step | Nudges a 96th of a quarter (10 ticks of 960) | done |
 | Step held + long Left or Right | Nudges a whole step | The same | done |
 | Step held + Knob | Per-step automation, the LEDs after it red for its range | Per-step motion | done |
 | Step held + Wheel push | No job | The knobs turn to Melodee's TRIG for the step's notes (chance, condition, ratchet, ramps, accent, slide, tie); again, back to the locks | done |
