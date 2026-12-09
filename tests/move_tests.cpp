@@ -3797,6 +3797,36 @@ void test_looper_pads() {
     CHECK(LoopDesk::track_pad(0, PadLayout::Rows) == 4 && LoopDesk::track_pad(15, PadLayout::Rows) == 31);
 }
 
+// Mute, Copy or Delete with one of the Looper's right 16: the kit pad that pad plays (the last pad's
+// bank), not the one Play's layout puts under it (the functional analysis's LOOPER-B4).
+void test_looper_right_pads() {
+    std::filesystem::create_directories("build/test-samples");
+    std::filesystem::remove_all("build/test-home-looper-right");
+    app::MelodeeApp melodee("build/test-samples", "build/test-home-looper-right", "build/test-no-modules");
+    Session session;
+    melodee.attach(session);
+    melodee.audio_opened(AudioFormat {});
+    CHECK(melodee.restore_now().empty());
+    auto& studio = melodee.studio();
+    CHECK(studio.kind(0) == app::TrackKind::Kit && studio.current().last_pad == 0);
+    with_shift(melodee, [&] { tap_step(melodee, 11); }); // Shift + Step 12
+    press_button(melodee, Button::MainPush);              // on
+    for (int pass = 0; pass < 12; ++pass) {
+        melodee.service();
+        AudioBlock in {}, out {};
+        melodee.render(in, out);
+    }
+    CHECK(has(melodee.status(), "page=looper ") && has(melodee.status(), "looper=on"));
+    // Rows: the Looper plays A01 on pad 5 (physical 4), where Play has A05.
+    const unsigned a01 = app::physical_pad(app::LoopDesk::track_pad(0, app::pad_layout()), app::pad_layout());
+    CHECK(a01 == 4 && studio.kit_pad_at(a01) == 4);
+    melodee.surface(make_event(0xb0, button_cc(Button::Mute), 127));
+    tap_pad(melodee, a01);
+    melodee.surface(make_event(0xb0, button_cc(Button::Mute), 0));
+    CHECK(studio.project().tracks[0].pad_muted(0) && !studio.project().tracks[0].pad_muted(4));
+    CHECK(has(melodee.status(), "page=looper "));
+}
+
 void test_looper() {
     // The Looper (docs/UI.md, "Looper"): Shift + Step 12 asks, the push turns
     // it on and its memory is made; a loop's row of pads records in the cycle
@@ -4194,6 +4224,7 @@ int main() {
     test_migration();
     test_kit_depth();
     test_looper_pads();
+    test_looper_right_pads();
     test_looper();
     test_sampling();
     test_sample_files();

@@ -258,6 +258,21 @@ public:
             desk.ask(Do::Primary, desk.selected);
             return true;
         case Job::TurnKnob: case Job::TurnKnobFine: turn(unsigned(use.index), use.delta); return true;
+        case Job::MutePad: case Job::SoloPad: case Job::CopyPad: case Job::ClearPad: {
+            // Mute, Shift + Mute, Copy or Delete + one of the right 16: the kit pad that pad plays (the last
+            // pad's bank, as PlayPad), handed to Play on the pad Play shows it on, its bank brought into view.
+            auto at = looper_pad(unsigned(use.index));
+            if (at.loop >= 0 || at.track < 0 || studio.kind() != TrackKind::Kit) return true; // a loop's pad: nothing
+            unsigned kit = studio.current().last_pad / 16 * 16 + unsigned(at.track);
+            if (studio.move_pad_of(kit) < 0) studio.set_pad_bank(int(kit / 16));
+            auto* play = studio.screen(home_screen(TrackKind::Kit));
+            if (int shown = studio.move_pad_of(kit); shown >= 0 && play) {
+                auto on_play = use;
+                on_play.index = shown;
+                play->job(job, on_play);
+            }
+            return true;
+        }
         default:
             // A loop's pad with Mute, Copy, Delete or a step held: nothing (the Play screen's jobs are for its own pads).
             return use.control == bindings::Control::Pad && looper_pad(unsigned(use.index)).loop >= 0;
