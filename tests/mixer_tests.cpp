@@ -593,6 +593,8 @@ void test_screens(Rig& rig) {
     CHECK(studio.host().flex_playing() == 4);
     pad(rig, 0, true);
     pad(rig, 0, false);
+    press(rig, Button::Back); // out a level: the Mixer it was opened over
+    CHECK(page_of(rig) == "mixer");
     press(rig, Button::Back);
     CHECK(page_of(rig) == "kit-play");
     rig.blocks(4);

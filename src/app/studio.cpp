@@ -1462,13 +1462,27 @@ void Studio::home() {
     if (auto* play = screen(home_screen(kind()))) { stack.push_back(play); play->enter(); }
 }
 
+// Where the hands stay a while: the Move's Session and Loop Mode, Melodee's
+// Song, Looper and Mixer. A menu opened over one (Shift + Step 5's tempo,
+// Setup, the Mixer's Knob FX, Pad FX and Flex Beat) leaves it under, so its
+// Back comes out a level, back to it, as Back from the Move's tempo is
+// Session again (docs/UI.md, "Back"); a mode opened takes the place of the
+// one there.
+static bool is_mode(const Screen& screen) {
+    const auto& id = screen.id();
+    return id == "session" || id == "song" || id == "loop" || id == "looper" || id == "mixer";
+}
+
 void Studio::open(const std::string& id) {
     auto* to = screen(id);
     if (!to) return;
-    while (stack.size() > 1) { auto* left = stack.back(); stack.pop_back(); left->leave(); }
+    bool menu = !is_mode(*to);
+    while (stack.size() > 1 && !(menu && is_mode(*stack.back()))) { auto* left = stack.back(); stack.pop_back(); left->leave(); }
     stack.push_back(to);
     to->enter();
 }
+
+std::string Studio::mode() const { return stack.size() > 1 && is_mode(*stack[1]) ? stack[1]->id() : std::string(); }
 
 void Studio::push(const std::string& id) {
     auto* to = screen(id);

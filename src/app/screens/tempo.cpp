@@ -42,13 +42,18 @@ public:
         case Job::ListTurn: case Job::ListTurnFine: turn(use.delta); return true; // Shift: finer, as turn() reads
         case Job::TurnKnob: case Job::TurnKnobFine: if (use.index == 0) turn(use.delta); return true;
         case Job::ListPush: case Job::Back: studio.close(); return true;
-        default: return false;
+        default:
+            if (job != Job::Nothing && job == again()) { studio.close(); return true; } // its Shift + Step again, as Workflow's
+            return false;
         }
     }
     void lights(move::Lights& lights) override { beat_steps(studio, lights); }
 
 protected:
     virtual void turn(int delta) = 0;
+    // The Shift + Step that opened it, which closes it again (none: the
+    // metronome's turns it on or off and shows it).
+    virtual bindings::Job again() const { return bindings::Job::Nothing; }
     void big(juce::Graphics& g, const std::string& value, const std::string& under) {
         move::draw_text(g, ui::content_x + 4, 4, value, 3);
         move::draw_text(g, ui::content_x + 4, 28, under);
@@ -84,6 +89,7 @@ public:
     std::string knob_owner() const override { return "TMPO"; }
 
 private:
+    bindings::Job again() const override { return bindings::Job::Tempo; }
     void turn(int delta) override {
         if (studio.midi.following() && !studio.midi.following_mtc()) return; // the clock in sets it
         studio.set_tempo(unsigned(std::clamp(int(studio.tempo()) + delta * (studio.shift ? 1 : 10), 300, 3000)));
@@ -129,6 +135,7 @@ public:
     std::string knob_owner() const override { return "GRV"; }
 
 private:
+    bindings::Job again() const override { return bindings::Job::Groove; }
     void turn(int delta) override { studio.set_swing(unsigned(std::clamp(int(studio.project().swing) + delta, 50, 75))); }
 };
 

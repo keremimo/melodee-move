@@ -400,13 +400,16 @@ public:
 
     // The screens (screen.h): the one on top has the controls; below it
     // the track's own Play screen. open() puts `id` over the Play screen,
-    // push() over the one on top; close() goes back down one.
+    // or over the mode there (Session, Loop Mode, Song, the Looper, the
+    // Mixer) when `id` is no mode itself; push() over the one on top;
+    // close() goes back down one.
     Screen* top() const;
     Screen* screen(const std::string& id) const;
     void open(const std::string& id);
     void push(const std::string& id); // over the one on top (a sheet of it), which stays as it is
     void close();
     void home(); // back to the track's Play screen
+    std::string mode() const; // the mode the screens are over ("looper", ...); empty on Play
     std::vector<std::unique_ptr<Screen>> screens; // every registered screen, made once
     std::vector<Screen*> stack;
 

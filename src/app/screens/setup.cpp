@@ -49,6 +49,10 @@ public:
             if (level) { cursor = level == 1 ? 0 : 1; level = 0; return true; }
             studio.close();
             return true;
+        case Job::Setup: // Shift + Step 2 again, as Workflow's Shift + Step 3: out, a value turned left as it was (as Back)
+            if (editing) { set(shown[size_t(cursor)].name, was); editing = false; }
+            studio.close();
+            return true;
         case Job::PlayPad: case Job::PlayNote: return false; // the pads play on
         default: return false;
         }

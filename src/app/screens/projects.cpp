@@ -305,6 +305,9 @@ private:
             studio.ask_projects(open);
         } else if (track >= 0) {
             studio.select(unsigned(track) + ui::bank_of(studio.track()) * ui::tracks_a_bank);
+        } else {
+            studio.close(); // nothing to open (the open one, a folder): back to the mode before, as the Move's Back from the Overview
+            return;
         }
         studio.home();
     }
