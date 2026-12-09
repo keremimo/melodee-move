@@ -695,18 +695,14 @@ private:
         case 9: { // the bar in view loops (Melodee's: loop the bars in view)
             if (!any) return;
             unsigned b = p.events[size_t(focus)].tick / bar;
-            melodee::Command c {melodee::Command::Type::EditLoop, uint8_t(studio.track()), 0, uint16_t(bar & 0xffff), int16_t(uint16_t(bar >> 16))};
-            c.position = b * bar;
-            studio.send(c);
+            studio.sequencer().loop_bar(b); // Loop Mode's loop: kept, lit there, sent by its tick
             studio.say("LOOP BAR " + std::to_string(b + 1));
             return;
         }
-        case 10: {
-            melodee::Command c {melodee::Command::Type::EditLoop, uint8_t(studio.track())};
-            studio.send(c);
+        case 10:
+            studio.sequencer().loop_off();
             studio.say("LOOP OFF");
             return;
-        }
         default: break;
         }
         auto at = pages->chosen();

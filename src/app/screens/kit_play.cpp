@@ -357,9 +357,13 @@ private:
             break;
         case 1: sound.level = uint8_t(std::clamp(int(sound.level) + delta, 0, 127)); break;
         case 2: sound.pan = int8_t(std::clamp(sound.pan + delta, -50, 50)); break;
-        case 3: sound.start = move_by(sound.start, 0, (sound.end ? sound.end : frames) - melodee::min_slice); break;
+        case 3: { // a sample shorter than a slice: its start stays at 0
+            uint32_t last = sound.end ? sound.end : frames;
+            sound.start = move_by(sound.start, 0, last > melodee::min_slice ? last - melodee::min_slice : 0);
+            break;
+        }
         case 4: {
-            uint32_t end = move_by(sound.end ? sound.end : frames, sound.start + melodee::min_slice, frames);
+            uint32_t end = move_by(sound.end ? sound.end : frames, std::min<uint32_t>(sound.start + melodee::min_slice, frames), frames);
             sound.end = end == frames ? 0 : end;
             break;
         }

@@ -141,6 +141,10 @@ std::vector<uint8_t> project_file_bytes(const melodee::Project& project, const m
         std::ostringstream out;
         out << move_header << '\n';
         if (extras->colour) out << "colour " << unsigned(extras->colour) << '\n';
+        for (unsigned t = 0; t < melodee::track_count; ++t)
+            if (extras->bypass[t]) out << "bypass " << t << '\n';
+        for (unsigned t = 0; t < melodee::track_count; ++t)
+            if (extras->repeat_pressure[t]) out << "repeat_pressure " << t << '\n';
         section(move_tag, out.str()); // the tracks' colours: Melodee's TCOL (Track::colour)
     }
     return bytes;
@@ -182,6 +186,8 @@ std::string read_project_bytes(const std::vector<uint8_t>& bytes, melodee::Proje
                     unsigned a = 0, b = 0;
                     fields >> word >> a;
                     if (word == "colour") { if (extras) extras->colour = uint8_t(std::min(a, 127u)); }
+                    else if (word == "bypass") { if (extras && a < melodee::track_count) extras->bypass[a] = 1; }
+                    else if (word == "repeat_pressure") { if (extras && a < melodee::track_count) extras->repeat_pressure[a] = 1; }
                     else if (word == "track_colour" && (fields >> b) && a < melodee::track_count) old_track_colour(project.tracks[a], b);
                 }
         }

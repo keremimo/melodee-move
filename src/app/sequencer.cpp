@@ -92,10 +92,38 @@ Pattern Sequencer::copy_for(unsigned track, unsigned n) const {
 }
 
 void Sequencer::sync(unsigned track, unsigned n) {
+    send_played(track, n);
+    studio.changed();
+}
+
+void Sequencer::send_played(unsigned track, unsigned n) {
     Command c {Type::PatternData, uint8_t(track), uint8_t(n)};
     c.data = new Pattern(copy_for(track, n)); // freed once the audio thread hands it back (Studio::take_back)
     if (!studio.send(c)) delete c.data;
-    studio.changed();
+}
+
+void Sequencer::lanes_again(int track) {
+    uint64_t last = ~uint64_t(0);
+    for (const auto& lane : lanes_off) {
+        uint64_t pattern_of = lane.first >> 16; // its track and pattern (lane_id())
+        unsigned t = unsigned(lane.first >> 32), n = unsigned(pattern_of & 0xffff);
+        if ((track >= 0 && t != unsigned(track)) || pattern_of == last) continue; // ordered: one send a pattern
+        last = pattern_of;
+        if (t < melodee::track_count && n < melodee::pattern_count) send_played(t, n);
+    }
+}
+
+void Sequencer::tracks_moved(unsigned from, unsigned to) {
+    auto swap_track = [&](unsigned t) { return t == from ? to : t == to ? from : t; };
+    std::map<unsigned, unsigned> starts;
+    for (const auto& [key, packed] : loop_starts)
+        starts[swap_track(key / melodee::pattern_count) * melodee::pattern_count + key % melodee::pattern_count] = packed;
+    loop_starts.swap(starts);
+    std::map<uint64_t, bool> lanes;
+    for (const auto& [id, off] : lanes_off)
+        lanes[uint64_t(swap_track(unsigned(id >> 32))) << 32 | (id & 0xffffffffu)] = off;
+    lanes_off.swap(lanes);
+    loop_sent[from % melodee::track_count] = loop_sent[to % melodee::track_count] = -1;
 }
 
 void Sequencer::sync_track(unsigned track) {
@@ -226,7 +254,19 @@ void Sequencer::clear_pattern(unsigned track, unsigned n) {
 
 // ---------------------------------------------------------------- pages and the loop
 
-unsigned Sequencer::page_steps() const { return seq::page_steps(const_cast<Sequencer*>(this)->pattern()); }
+// Sixteen steps a page (twelve for a triplet Q), but a bar's where a bar is fewer steps that do not fill
+// the page evenly (3/4 or 6/8 at 1/16: twelve, the rest dark): the steps are a bar (UI.md), so pages and
+// bars agree, as Left/Right, Loop Mode's bars and Shift + Left/Right count them.
+unsigned Sequencer::page_steps() const {
+    const auto& p = const_cast<Sequencer*>(this)->pattern();
+    const unsigned steps = seq::page_steps(p);
+    const uint32_t q = std::max(1u, p.q()), bar = bar_ticks();
+    if (bar % q == 0) {
+        const unsigned in_bar = bar / q;
+        if (in_bar > 0 && in_bar < steps && steps % in_bar != 0) return in_bar;
+    }
+    return steps;
+}
 
 unsigned Sequencer::page() const {
     unsigned t = studio.track();
@@ -234,7 +274,9 @@ unsigned Sequencer::page() const {
         int position = studio.host().position_of(t);
         if (position >= 0) {
             auto& p = const_cast<Sequencer*>(this)->pattern();
-            return unsigned(position) / std::max(1u, p.q()) / page_steps();
+            // Kept as the page in view: a step pressed now goes there, and stays there while it is held.
+            pages[t] = int(unsigned(position) / std::max(1u, p.q()) / page_steps());
+            return unsigned(pages[t]);
         }
     }
     // Within the pattern and its spare page, as set_page() keeps it: a length made
@@ -281,6 +323,22 @@ void Sequencer::set_loop(unsigned from_bar, unsigned to_bar) {
     sync(t, n);
 }
 
+void Sequencer::loop_bar(unsigned bar) {
+    unsigned t = studio.track(), n = number(t);
+    bar = std::min<unsigned>(bar, melodee::max_bars - 1);
+    loop_starts[t * melodee::pattern_count + n] = bar | ((bar + 1) << 16);
+    if (loops_for.empty()) loops_for = studio.project_path();
+    loop_sent[t] = -1; // tick() sends the editor's loop
+    studio.settings_changed();
+}
+
+void Sequencer::loop_off() {
+    unsigned t = studio.track(), n = number(t);
+    loop_starts.erase(t * melodee::pattern_count + n);
+    loop_sent[t] = -1; // tick() sends it off
+    studio.settings_changed();
+}
+
 // ---------------------------------------------------------------- the keys
 
 std::vector<uint8_t> Sequencer::step_keys() const {
@@ -296,8 +354,6 @@ bool Sequencer::pitch_pad(unsigned physical) const {
 }
 
 int Sequencer::held_step() const { return steps_down.empty() ? -1 : int(step_of(steps_down.front())); }
-
-bool Sequencer::on_tempo() const { return studio.top() && studio.top()->id() == "tempo"; }
 
 void Sequencer::tap(Clock::time_point now) {
     if (!taps.empty() && now - taps.back() > tap_window) taps.clear();
@@ -315,9 +371,20 @@ void Sequencer::fill(bool on) {
     studio.send({Type::Fill, 0, 0, 0, int16_t(on)});
 }
 
+std::string Sequencer::bars_shown() const {
+    const auto& p = const_cast<Sequencer*>(this)->pattern();
+    const uint64_t page_ticks = uint64_t(std::max(1u, p.q())) * page_steps(), bar = std::max(1u, bar_ticks());
+    const uint64_t first = page() * page_ticks / bar + 1, last = ((page() + 1) * page_ticks - 1) / bar + 1;
+    return last > first ? "BARS " + std::to_string(first) + "-" + std::to_string(last) : "BAR " + std::to_string(first);
+}
+
 bool Sequencer::job(Job job, const bindings::Use& use) {
     auto& p = pattern();
     unsigned t = studio.track(), n = number(t);
+    // A short page (a triplet Q's twelve, a 3/4 bar's): the steps past it are dark and edit nothing (not the next page's).
+    if (use.control == bindings::Control::Step && unsigned(use.index) >= page_steps() &&
+        (job == Job::ToggleStep || job == Job::ClearStep || job == Job::CopyStep || job == Job::NoteOnStep || job == Job::StepLengthTo))
+        return true;
     int lane = lane_key();
     uint32_t q = p.q();
     auto held_span = [&] { return seq::step_span(p, unsigned(held_step())); };
@@ -328,7 +395,6 @@ bool Sequencer::job(Job job, const bindings::Use& use) {
     // tap (ClearStep, as it is let go), held it keeps them for its turns.
     case Job::ToggleStep: {
         clear_on_tap = -1;
-        if (on_tempo()) { tap(Clock::now()); return true; }
         unsigned step = step_of(unsigned(use.index));
         if (seq::any_in(p, seq::step_span(p, step), lane)) { clear_on_tap = int(step); return true; }
         if (seq::step_tick(p, step) >= p.length) { // past the end: a spare step lengthens it to its bar (Melodee's)
@@ -340,9 +406,9 @@ bool Sequencer::job(Job job, const bindings::Use& use) {
         sync(t, n);
         return true;
     }
-    case Job::ClearStep: {
-        unsigned step = step_of(unsigned(use.index));
-        bool clear = use.tap && clear_on_tap == int(step);
+    case Job::ClearStep: { // the step as it was pressed: the page may have followed the playhead on meanwhile
+        bool clear = use.tap && clear_on_tap >= 0 && unsigned(clear_on_tap) % page_steps() == unsigned(use.index);
+        unsigned step = clear ? unsigned(clear_on_tap) : step_of(unsigned(use.index));
         clear_on_tap = -1;
         if (clear && seq::clear_step(p, step, lane)) sync(t, n);
         return true;
@@ -454,17 +520,18 @@ bool Sequencer::job(Job job, const bindings::Use& use) {
         return true;
     // Bars (9.5): Left / Right a page, Shift sixteen bars.
     case Job::Bar:
-        if (on_tempo()) { tap_tempo_job(use.control == bindings::Control::Left, use.control == bindings::Control::Right); return true; }
         set_page(int(page()) + (use.control == bindings::Control::Right ? 1 : -1));
-        studio.say("BAR " + std::to_string(page() * page_steps() * q / bar_ticks() + 1));
+        studio.say(bars_shown());
         return true;
-    case Job::Bar16: {
-        unsigned per_bar = std::max(1u, bar_ticks() / (q * page_steps()));
-        set_page(int(page()) + (use.control == bindings::Control::Right ? 16 : -16) * int(per_bar));
-        studio.say("BAR " + std::to_string(page() * page_steps() * q / bar_ticks() + 1));
+    case Job::Bar16: { // sixteen bars, however many pages they are (two bars a page at Q 1/8, half a bar at 1/32)
+        const uint64_t page_ticks = uint64_t(q) * page_steps();
+        const int pages16 = int(std::max<uint64_t>(1, 16ull * bar_ticks() / std::max<uint64_t>(page_ticks, 1)));
+        set_page(int(page()) + (use.control == bindings::Control::Right ? pages16 : -pages16));
+        studio.say(bars_shown());
         return true;
     }
     case Job::LoopLength: case Job::LoopLengthFine: {
+        fill(false); // Loop held to change the length, not a fill: the one its hold began stops at the first detent
         uint32_t by = job == Job::LoopLengthFine ? melodee::sixteenth_ticks : bar_ticks();
         int64_t length = int64_t(p.length) + int64_t(use.delta) * by;
         if (job == Job::LoopLength) length = (length + by / 2) / by * by;
@@ -511,12 +578,6 @@ bool Sequencer::job(Job job, const bindings::Use& use) {
     case Job::Fill: if (studio.playing()) fill(true); return true;
     default: return false;
     }
-}
-
-void Sequencer::tap_tempo_job(bool halve, bool doubled) {
-    unsigned tempo = studio.tempo();
-    if (halve) studio.set_tempo(tempo / 2);
-    else if (doubled) studio.set_tempo(tempo * 2);
 }
 
 void Sequencer::lock_turn(unsigned knob, int delta) {
@@ -624,15 +685,17 @@ bool Sequencer::lane_off(unsigned track, unsigned n, unsigned param, unsigned pa
 void Sequencer::toggle_lane(unsigned track, unsigned n, unsigned param, unsigned pad) {
     auto id = lane_id(track, n, param, pad);
     if (!lanes_off.erase(id)) lanes_off[id] = true;
-    sync(track, n);
+    send_played(track, n); // what plays, not the pattern: kept in Move.settings with Loop Mode's loops
+    if (loops_for.empty()) loops_for = studio.project_path();
+    studio.settings_changed();
 }
 
 // ---------------------------------------------------------------- Seq Record
 
-bool Sequencer::counting_in() const { return rec_waiting || (rec && studio.host().count_in() != 0); }
+bool Sequencer::counting_in() const { return rec && studio.host().count_in() != 0; }
 
 void Sequencer::record(bool on) {
-    if (on == (rec || rec_waiting)) return;
+    if (on == rec) return;
     if (on) {
         take_track = studio.track();
         take_number = number(take_track);
@@ -640,6 +703,7 @@ void Sequencer::record(bool on) {
         if (!studio.playing()) {
             // From stopped: a bar's count-in first (14.1.1), then the take from the top.
             Command play {Type::Play, uint8_t(workflow.count_in ? 1 : 0)};
+            play.position = take_play_from(); // from Session's wheel's playhead, as Play would: taken here, not left for the next Play
             studio.send(play);
         }
         rec = true;
@@ -648,7 +712,7 @@ void Sequencer::record(bool on) {
         return;
     }
     end_take();
-    rec = rec_waiting = false;
+    rec = false;
     studio.send({Type::SongRecord, 0, 0, 0, 0});
     for (auto& h : held_notes) h.key = -1;
 }
@@ -656,6 +720,7 @@ void Sequencer::record(bool on) {
 void Sequencer::start_take() {
     auto& p = pattern(take_track, take_number);
     take_free = p.is_free();
+    take_at = 0;
     if (!take_free) return;
     // Free length: the bar playing and the next, counted from the bar the take begins in.
     uint32_t bar = bar_ticks();
@@ -670,6 +735,7 @@ void Sequencer::grow_take() {
     auto& p = pattern(take_track, take_number);
     int position = studio.host().position_of(take_track);
     if (position < 0) return;
+    take_at = position;
     uint32_t bar = bar_ticks();
     uint32_t most = workflow.max_bars ? workflow.max_bars * bar : studio.project().max_length();
     uint32_t want = melodee::free_grown(uint32_t(position), bar, most);
@@ -686,7 +752,9 @@ void Sequencer::end_take() {
         sync(take_track, take_number);
         return;
     }
-    int position = std::max(0, studio.host().position_of(take_track));
+    int position = studio.host().position_of(take_track);
+    if (position < 0) position = take_at; // stopped: none now, the last seen (else every take ended by Stop is one bar)
+    position = std::max(0, position);
     uint32_t bar = bar_ticks();
     uint32_t most = workflow.max_bars ? workflow.max_bars * bar : studio.project().max_length();
     melodee::free_close(p, melodee::free_end(uint32_t(position), bar, bar / 8, most));
@@ -1087,6 +1155,7 @@ void Sequencer::input(const move::SurfaceEvent& event) {
     const auto& in = event.input;
     if (in.kind == Kind::Step) {
         if (in.pressed) {
+            if (steps_down.empty()) page(); // the page followed until now, kept for the step (page())
             if (std::find(steps_down.begin(), steps_down.end(), unsigned(in.index)) == steps_down.end()) steps_down.push_back(in.index);
         } else {
             steps_down.erase(std::remove(steps_down.begin(), steps_down.end(), unsigned(in.index)), steps_down.end());
@@ -1234,6 +1303,7 @@ void Sequencer::tick(Clock::time_point now) {
         else {
             if (rec) record(false);
             fill(false);
+            if (studio.song_desk().recording()) studio.song_desk().set_recording(false); // Song's Rec too, wherever Stop was
         }
         was_playing = playing;
     }
@@ -1241,7 +1311,7 @@ void Sequencer::tick(Clock::time_point now) {
         // Another track: Seq Record stops, playback goes on (14.1); Capture starts afresh (14.3); the pads
         // repeat on the track they play.
         last_track = studio.track();
-        if (rec || rec_waiting) record(false);
+        if (rec) record(false);
         clear_capture();
         route_pads();
         keys_down.clear();
@@ -1261,11 +1331,7 @@ void Sequencer::tick(Clock::time_point now) {
         if (p.add(e)) { any_written = true; sync(written.track, written.pattern); }
     }
     // The metronome on Rec only (Workflow): on while recording.
-    bool click = studio.click() && (!workflow.click_rec_only || rec);
-    if (click != click_now) {
-        click_now = click;
-        studio.send({Type::Click, 0, 0, uint16_t(studio.click_level()), int16_t(click)});
-    }
+    studio.send_click();
     // Pattern chains (Melodee's CHAN): the next queued in the last bar of the one playing.
     for (unsigned t = 0; t < melodee::track_count; ++t) {
         auto& track = studio.project().tracks[t];
@@ -1494,8 +1560,9 @@ std::string Sequencer::settings_text() const {
     out << "seq_quantize " << workflow.quantize << '\n' << "seq_count_in " << int(workflow.count_in) << '\n'
         << "seq_rec_quantize " << int(workflow.rec_quantize) << '\n' << "seq_max_bars " << workflow.max_bars << '\n'
         << "seq_click_rec " << int(workflow.click_rec_only) << '\n';
-    if (!loop_starts.empty()) out << "seq_loops_for " << studio.project_path() << '\n'; // the open project's
+    if (!loop_starts.empty() || !lanes_off.empty()) out << "seq_loops_for " << studio.project_path() << '\n'; // the open project's
     for (const auto& [key, packed] : loop_starts) out << "seq_loop " << key << ' ' << packed << '\n';
+    for (const auto& lane : lanes_off) out << "seq_lane_off " << lane.first << '\n'; // Mute + a knob's touch: its motion not played
     return out.str();
 }
 
@@ -1503,14 +1570,21 @@ std::string Sequencer::settings_text() const {
 // starts without them, and the ones Move.settings kept come back only on the
 // project they were set in.
 void Sequencer::project_opened(const std::string& path) {
-    if (path != loops_for) loop_starts.clear();
+    if (path != loops_for) { loop_starts.clear(); lanes_off.clear(); } // another project's: none of them its
     loops_for = path;
+    lanes_again(); // the engine has its bank as saved, every lane on
     loop_sent.fill(-1);
     pages.fill(0);
 }
 
 bool Sequencer::setting_line(const std::string& line) {
     if (line.rfind("seq_loops_for ", 0) == 0) { loops_for = line.substr(14); return true; }
+    if (line.rfind("seq_lane_off ", 0) == 0) { // 64 bits (lane_id())
+        uint64_t id = 0;
+        std::istringstream lane(line.substr(13));
+        if (lane >> id) lanes_off[id] = true;
+        return true;
+    }
     std::istringstream fields(line);
     std::string word;
     unsigned value = 0, more = 0;
@@ -1530,7 +1604,7 @@ std::string Sequencer::status() const {
     char text[256];
     std::snprintf(text, sizeof text, " seq_pattern=%u seq_bars=%u seq_notes=%zu seq_page=%u rec=%d count_in=%d capture=%u held_step=%d fill=%d click_heard=%d",
                   number(studio.track()) + 1, seq::bars_of(p, bar_ticks()), p.events.size(), page() + 1, int(rec), int(counting_in()),
-                  unsigned(ring->written - capture_since), held_step(), int(fill_on), int(click_now));
+                  unsigned(ring->written - capture_since), held_step(), int(fill_on), int(studio.click() && click_wanted()));
     return text;
 }
 

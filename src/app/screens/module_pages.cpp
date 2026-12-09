@@ -40,7 +40,10 @@ public:
 
     void input(const move::Input& input) override {
         using Kind = move::Input::Kind;
-        if (input.kind == Kind::Pad && input.index < pad_count) held[input.index] = input.pressed;
+        if (input.kind == Kind::Pad && input.index < pad_count) {
+            held[input.index] = input.pressed;
+            if (input.pressed) last_pad = int(input.index); // Drums' last hit, lit bright as on Keys
+        }
         if (studio.top() != this) return;
         SchwungPages* pages = shown();
         if (!pages) return;
@@ -92,7 +95,7 @@ public:
 
     void lights(move::Lights& lights) override {
         using namespace move;
-        key_pads(studio, lights, held);
+        key_pads(studio, lights, held, last_pad);
         steps_playhead(studio, lights);
         for (auto button : {Button::Left, Button::Right, Button::Loop, Button::Menu}) lights.button(button, 0);
         lights.button(Button::Back, white_dim); // always a way up
@@ -143,6 +146,7 @@ public:
 
 private:
     std::array<bool, pad_count> held {};
+    int last_pad = -1;
     uint64_t entered = 0;  // the pages entered (SchwungPages::serial)
     bool swapped = false;  // a module swapped in from them, its pages awaited
     std::array<uint8_t, SchwungDisplay::width * SchwungDisplay::height> last {}; // Schwung's screen as last drawn

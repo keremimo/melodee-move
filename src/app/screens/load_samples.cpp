@@ -274,7 +274,11 @@ private:
                 sampling().loaded(entry->path);
                 return;
             }
-            studio.jobs.push_back({entry->path, studio.track(), studio.pad()});
+            { // LAYERS' layer in hand now, not when it lands (the page may be left by then: the pad's own sample stays)
+                const auto& target = studio.layer_target;
+                int layer = target.layer > 0 && target.track == int(studio.track()) && target.pad == int(studio.pad()) ? target.layer : 0;
+                studio.jobs.push_back({entry->path, studio.track(), studio.pad(), false, layer});
+            }
             sampling().loaded(entry->path);
             studio.say("LOADING");
             return;

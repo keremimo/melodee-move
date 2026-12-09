@@ -10,7 +10,7 @@ namespace {
 using melodee::Project;
 
 struct Layout {
-    size_t samples = 0, chops = 0, tracks = 0, tempo = 0, swing = 0;
+    size_t samples = 0, chops = 0, tracks = 0, tempo = 0, swing = 0, looper = 0;
 };
 const Layout& layout() {
     static const Layout at = [] {
@@ -22,6 +22,7 @@ const Layout& layout() {
         l.tracks = offset(&p->tracks);
         l.tempo = offset(&p->tempo);
         l.swing = offset(&p->swing);
+        l.looper = offset(&p->looper);
         return l;
     }();
     return at;
@@ -83,6 +84,11 @@ bool tempo_byte(size_t at) {
     return (at >= l.tempo && at < l.tempo + sizeof(Project::tempo)) || (at >= l.swing && at < l.swing + sizeof(Project::swing));
 }
 
+bool looper_byte(size_t at) {
+    const auto& l = layout();
+    return at >= l.looper && at < l.looper + sizeof(Project::looper);
+}
+
 History::History() : base(app::new_project()), base_bank(std::make_unique<melodee::PatternBank>()) {}
 History::~History() = default;
 
@@ -95,6 +101,15 @@ void History::take(const Live& now) {
     *base_bank = now.bank;
     base_extras = now.extras;
     base_modules = now.modules;
+}
+
+void History::absorb(const melodee::Project& project, const void* field, size_t size) {
+    const auto* from = static_cast<const uint8_t*>(field);
+    const auto* whole = reinterpret_cast<const uint8_t*>(&project);
+    if (from < whole) return;
+    auto at = size_t(from - whole);
+    if (at + size > base_bytes.size()) return;
+    std::memcpy(base_bytes.data() + at, from, size);
 }
 
 void History::reset(const Live& now) {
@@ -155,7 +170,8 @@ void History::diff(const Live& now, Step& step) const {
             if (t >= 0) step.tracks.set(size_t(t));
             else {
                 step.globals = true;
-                if (!tempo_byte(at)) step.tempo_only = false;
+                if (looper_byte(at)) step.looper = true;
+                else if (!tempo_byte(at)) step.tempo_only = false;
             }
         }
     for (const auto& change : step.patterns) step.tracks.set(change.track);

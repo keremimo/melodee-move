@@ -106,9 +106,10 @@ const std::array<std::array<Value, 8>, PageCount>& pages() {
     static const std::array<std::array<Value, 8>, PageCount> table {{
         {{  // TRIM
             {"START", "STA", 0, 0, [](const Edit& e) { return int(e.sound.start); },
-             [](Edit& e, int v) { e.sound.start = uint32_t(std::clamp<int64_t>(v, 0, int64_t(e.sound.end ? e.sound.end : e.frames) - melodee::min_slice)); }, place, -1, true},
+             [](Edit& e, int v) { e.sound.start = uint32_t(std::clamp<int64_t>(v, 0, std::max<int64_t>(0, int64_t(e.sound.end ? e.sound.end : e.frames) - melodee::min_slice))); }, place, -1, true},
             {"END", "END", 0, 0, [](const Edit& e) { return int(e.sound.end ? e.sound.end : e.frames); },
-             [](Edit& e, int v) { uint32_t end = uint32_t(std::clamp<int64_t>(v, int64_t(e.sound.start) + melodee::min_slice, e.frames)); e.sound.end = end >= e.frames ? 0 : end; }, place, -1, true},
+             [](Edit& e, int v) { int64_t low = std::min<int64_t>(int64_t(e.sound.start) + melodee::min_slice, e.frames); // a sample shorter than a slice: its end
+                                  uint32_t end = uint32_t(std::clamp<int64_t>(v, low, e.frames)); e.sound.end = end >= e.frames ? 0 : end; }, place, -1, true},
             {"LOOP POINT", "LPT", 0, 0, [](const Edit& e) { return int(e.sound.loop_point()); },
              [](Edit& e, int v) { e.sound.loop_lock = false; e.sound.loop_start = uint32_t(std::clamp<int64_t>(v, e.sound.start, int64_t(e.sound.end ? e.sound.end : e.frames) - 1)); }, place, -1, true},
             {"LOOP LOCK", "LCK", 0, 1, [](const Edit& e) { return int(e.sound.loop_lock); }, [](Edit& e, int v) { e.sound.loop_lock = v; }, on_off},
@@ -323,6 +324,23 @@ public:
         return {name, value.text(edit, v), fraction};
     }
     std::string knob_owner() const override { return pad_label(studio.pad()); }
+    // Delete + a knob's touch with no motion: the pad's value as a new pad has it (Melodee's Erase + pot), as on
+    // Play's knobs. A kit value or an instrument's zone has no such start: nothing.
+    bool reset_knob(unsigned which) override {
+        if (which >= 8 || (page == Trim && instrument()) || (page == Layers && which == 0)) return false;
+        const Value& value = pages()[size_t(page)][which];
+        if (!value.name || !value.get || !value.set || value.kit >= 0) return false;
+        const auto& kit = studio.current();
+        if (!kit.pads[studio.pad()].used()) return false;
+        PadSound sound = kit.pads[studio.pad()];
+        if (page == Layers && layer > 0 && !sound.layers[size_t(layer - 1)].used() && which != 7) return false;
+        PadSound fresh {};
+        const Edit start {fresh, kit, unsigned(layer), frames()};
+        Edit edit {sound, kit, unsigned(layer), frames()};
+        value.set(edit, value.get(start));
+        studio.set_pad(studio.track(), studio.pad(), sound);
+        return true;
+    }
     // TRIM's START, END and LOOP POINT touched: the place close up under its value.
     std::string draw_knob_place(juce::Graphics& g, unsigned which, juce::Rectangle<int> area, bool fine_view) const override {
         const Sample* sample = studio.sample_of_pad();

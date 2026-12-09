@@ -83,7 +83,8 @@ public:
             if (focus == item_arp || focus == item_chord) { toggle_note_effect(focus); return true; }
             if (focus == item_sound && track->module) {
                 bool off = !track->player.bypassed.load();
-                track->player.bypassed.store(off);
+                track->player.bypassed.store(off); // an undo step (live() reads it into the project's extras), saved with it
+                studio.changed();
                 studio.say(off ? "BYPASSED" : "ON");
             }
             return true;
@@ -102,7 +103,7 @@ public:
     void lights(move::Lights& lights) override {
         using namespace move;
         auto* track = studio.module_track();
-        if (track && track->module) key_pads(studio, lights, held); // as Keys & Scale lays them out (app/keys.h)
+        if (track && track->module) key_pads(studio, lights, held, last_pad); // as Keys & Scale lays them out (app/keys.h), the last hit bright
         else for (unsigned at = 0; at < pad_count; ++at) lights.pad(at, move::colour::off);
         steps_playhead(studio, lights);
         // Left / Right (bars), Loop (Loop Mode) and Note/Session (Patterns) wait for wave 2.
@@ -146,7 +147,7 @@ public:
         }
         // The module's box: its name, the knobs Schwung's chain editor gives it.
         auto& module = *track->module;
-        std::string title = upper(module.info().name).substr(0, 12), lowest = note_name(studio.note_for(0, studio.octave(studio.track())));
+        std::string title = upper(module.info().name).substr(0, 12), lowest = lowest_note(studio); // the bottom-left pad's note as Keys & Scale lays it (its key, shift, layout)
         move::draw_text(g, ui::content_x + 1, 11, title);
         move::draw_text(g, ui::width - int(lowest.size()) * move::glyph_advance, 11, lowest); // the bottom-left pad's note
         auto keys = module.chain_knobs();

@@ -55,7 +55,7 @@ std::string free_name(const std::string& folder, const std::string& base);
 // The first free pad of `folder`, from `from`.
 int free_pad(const std::string& folder, int from = 0);
 // File jobs; each says what went wrong, empty on success. `made` is the new path.
-std::string duplicate(const std::string& path, std::string& made);
+std::string duplicate(const std::string& path, std::string& made, const std::string& into = {}); // into: another folder (beside it: empty)
 // Whether `name` can be a project's or a folder's: not empty, no '/', no leading '.'.
 bool good_name(const std::string& name);
 std::string rename(const std::string& path, const std::string& name, std::string& made);

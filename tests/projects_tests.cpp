@@ -619,6 +619,9 @@ void test_autosave_off() {
     shift_step(melodee, 0);
     melodee.service();
     tap_pad(melodee, overview_pad(1));
+    press(melodee, Button::Back); // AUTOSAVE off with changes: asked first (CHANGES LOST: AGAIN), as OPEN's second push
+    melodee.service();
+    CHECK(has(status(), "page=projects") && has(status(), " project=Move "));
     press(melodee, Button::Back);
     melodee.service();
     CHECK(has(status(), " project=Project_1 ") && bytes_of(file) == saved);

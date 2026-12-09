@@ -101,6 +101,15 @@ public:
     }
 
     // The touched knob as the app shows it large; with Shift on a CC page, what it sends.
+    // A CC page's knob as a motion lane (recorded with Rec, locked on a held step, as a synth's): the slot's
+    // value the knob turns, 0-127, sent as its CC when it plays.
+    bool knob_lane(unsigned which, unsigned& param, unsigned& pad) const override {
+        if ((page != Cc1 && page != Cc2 && page != Cc3) || which >= 8) return false;
+        if (mt::slot_kind(slot_address(which)) == mt::SlotKind::Off) return false;
+        param = unsigned(mt::slot_value(slot_of(which)));
+        pad = 0;
+        return true;
+    }
     Knob knob(unsigned n) const override {
         if (n >= 8) return {};
         if (slot_page() && studio.shift) {
@@ -224,7 +233,7 @@ private:
                 unsigned note = track.midi.drum_note[track.last_pad % melodee::sampler_pads];
                 return {"NOTE", std::to_string(note), "NOTE " + note_name(int(note)), float(note) / 127.0f};
             }
-            if (n == 2 && !drums()) return {"OCT", note_name(studio.note_for(0, studio.octave(studio.track()))), "OCTAVE", 0.5f};
+            if (n == 2 && !drums()) return {"OCT", lowest_note(studio), "OCTAVE", 0.5f}; // the bottom-left pad's note, as the pads lay it
             return {};
         case Audio:
             if (n == 0) return {"IN", audio_name(param(mt::AudioIn)), "INPUT", fraction(mt::AudioIn)};
@@ -270,9 +279,8 @@ private:
             break;
         case Express: if (n == 0) step(mt::Bend, delta); else if (n == 1) step(mt::PressureOut, delta > 0 ? 1 : -1); break;
         case Pads:
-            if (n == 0) {
-                track.layout = delta > 0 ? melodee::PadLayout::Drums : melodee::PadLayout::Scale;
-                studio.changed();
+            if (n == 0) { // Keys & Scale's mode, as its MODE row sets it: the pads published again
+                studio.set_keys(studio.track(), delta > 0 ? KeysMode::Drums : KeysMode::InKey, false);
             } else if (n == 1 && drums()) {
                 auto& note = track.midi.drum_note[track.last_pad % melodee::sampler_pads];
                 note = uint8_t(std::clamp(int(note) + delta, 0, 127));

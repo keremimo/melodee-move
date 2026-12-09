@@ -317,6 +317,7 @@ void Studio::auto_sample_tick() {
     unsigned to = 0;
     while (to < melodee::track_count && song->tracks[to].used()) ++to;
     if (to >= melodee::track_count) { say("NO EMPTY TRACK"); return; }
+    close_step(); // what came before is a step of its own: undo takes back the new track alone
     if (!new_track(to, TrackKind::Keys)) { say("NO EMPTY TRACK"); return; }
     // The module track's patterns and mix, as Melodee's auto sampler gives the new track.
     auto& made = song->tracks[to];
@@ -325,7 +326,10 @@ void Studio::auto_sample_tick() {
     std::snprintf(made.name, sizeof made.name, "%s", read->name.c_str());
     bank->at[to] = bank->at[from];
     apply_track(to);
-    if (auto failed = install_keys(std::move(read), to); !failed.empty()) { say(failed); return; }
+    const std::string failed = install_keys(std::move(read), to);
+    name_step("AUTO SAMPLE", int(to)); // made outside a press (tick): named and closed here, not the next press's
+    close_step();
+    if (!failed.empty()) { say(failed); return; }
     auto_sampled = int(to);
     say("ON TRACK " + std::to_string(to + 1));
 }

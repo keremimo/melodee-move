@@ -254,10 +254,12 @@ private:
     void turn(unsigned n, int delta, bool fine) {
         const unsigned t = studio.track();
         const Sample* sample = studio.keys_sample(t);
-        if (!sample || !delta) return;
+        if (!delta) return;
         const Page page = Page(page_of[t]);
+        // ARP and CHORD are the track's, not its instrument's: set before one is loaded too.
         if (page == Page::Arp) { note_page_turn(studio, t, NotePage::Arp, n, delta); return; }
         if (page == Page::Chord) { note_page_turn(studio, t, NotePage::Chord, n, delta); return; }
+        if (!sample) return;
         auto sound = studio.current().pads[0];
         auto step = [&](auto& field, int low, int high) { field = std::decay_t<decltype(field)>(std::clamp(int(field) + delta, low, high)); };
         auto flip = [&](bool& field) { field = delta > 0; };

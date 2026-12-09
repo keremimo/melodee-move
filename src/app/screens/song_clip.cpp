@@ -6,6 +6,7 @@
 // next marker, loop its bars, mute it, delete it. The wheel picks, its push
 // does it and goes back to Song; Back goes back.
 #include "app/screens/common.h"
+#include "app/sequencer.h"
 #include "app/song_desk.h"
 
 namespace app::screens {
@@ -30,10 +31,9 @@ public:
             melodee::Clip c = desk.song().clips[size_t(clip)];
             studio.close();
             switch (row) {
-            case 0: { // its notes: the track's Play screen on its pattern
-                studio.project().tracks[c.track].pattern = c.pattern;
-                studio.send({melodee::Command::Type::Pattern, c.track, 0, 0, int16_t(c.pattern)});
+            case 0: { // its notes: the track's Play screen on its pattern, launched as a pad in Session launches it
                 studio.select(c.track);
+                studio.sequencer().launch(c.track, c.pattern); // its chain ended, its page the first, the pattern's tempo
                 studio.home();
                 studio.say("PATTERN " + pattern_name(c.pattern));
                 break;

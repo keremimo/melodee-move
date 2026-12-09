@@ -2,10 +2,12 @@
 #include "web/zip_stream.h"
 #include <algorithm>
 #include <array>
+#include <cerrno>
 #include <ctime>
+#include <fcntl.h>
 #include <filesystem>
-#include <fstream>
 #include <sys/stat.h>
+#include <unistd.h>
 
 namespace web {
 namespace fs = std::filesystem;
@@ -57,6 +59,23 @@ std::string header(const ZipPlan::Entry& e, bool central, uint32_t offset) {
     return out + e.name;
 }
 
+// `size` bytes of `fd` from its start, a part at a time to `each`. False when it holds fewer, or `each` says stop.
+bool read_whole(int fd, uint64_t size, std::vector<char>& buffer, const std::function<bool(const char*, size_t)>& each) {
+    uint64_t at = 0;
+    while (at < size) {
+        const ssize_t got = ::pread(fd, buffer.data(), size_t(std::min<uint64_t>(size - at, buffer.size())), off_t(at));
+        if (got < 0 && errno == EINTR) continue;
+        if (got <= 0 || !each(buffer.data(), size_t(got))) return false;
+        at += uint64_t(got);
+    }
+    return true;
+}
+
+struct Closing {
+    int fd;
+    ~Closing() { if (fd >= 0) ::close(fd); }
+};
+
 } // namespace
 
 uint32_t crc32_of(const void* data, size_t size, uint32_t crc) {
@@ -84,7 +103,6 @@ std::string plan_zip(const std::string& folder, const std::string& top, ZipPlan&
     if (error) return "Cannot read the folder";
     std::sort(files.begin(), files.end());
     if (files.size() > entry_limit) return "Too many files for a zip";
-    std::vector<char> buffer(1 << 20);
     uint64_t at = 0, directory = 0;
     for (const auto& file : files) {
         ZipPlan::Entry e;
@@ -101,16 +119,7 @@ std::string plan_zip(const std::string& folder, const std::string& top, ZipPlan&
         } else {
             e.date = 1 << 5 | 1; // 1 January 1980
         }
-        std::ifstream in(e.path, std::ios::binary);
-        if (!in) return "Cannot read " + e.name;
-        uint64_t read = 0;
-        while (in) {
-            in.read(buffer.data(), std::streamsize(buffer.size()));
-            const auto got = size_t(in.gcount());
-            e.crc = crc32_of(buffer.data(), got, e.crc);
-            read += got;
-        }
-        if (read != e.size) return "Cannot read " + e.name;
+        if (Closing file {::open(e.path.c_str(), O_RDONLY | O_CLOEXEC)}; file.fd < 0) return "Cannot read " + e.name;
         at += 30 + e.name.size() + e.size;
         directory += 46 + e.name.size();
         if (e.size > zip_limit || at > zip_limit) return "Too big for a zip (4 GB)";
@@ -123,25 +132,33 @@ std::string plan_zip(const std::string& folder, const std::string& top, ZipPlan&
 
 bool send_zip(const ZipPlan& plan, const std::function<bool(const std::string&)>& send) {
     std::vector<char> buffer(1 << 20);
+    std::vector<ZipPlan::Entry> sent; // as they went out: each with its CRC, for the directory
     std::vector<uint32_t> offsets;
     uint64_t at = 0;
-    for (const auto& e : plan.entries) {
+    for (const auto& planned : plan.entries) {
+        // Each file's CRC read just before it goes out, so a file saved since the plan (an autosave) carries its own.
+        // One of another length cannot fit the length promised, and one changed while it went out would unzip
+        // damaged: either cuts the zip short, and the browser shows a failed download.
+        ZipPlan::Entry e = planned;
+        Closing file {::open(e.path.c_str(), O_RDONLY | O_CLOEXEC)};
+        struct stat info {};
+        if (file.fd < 0 || ::fstat(file.fd, &info) != 0 || uint64_t(info.st_size) != e.size) return false;
+        uint32_t crc = 0;
+        if (!read_whole(file.fd, e.size, buffer, [&](const char* p, size_t n) { crc = crc32_of(p, n, crc); return true; })) return false;
+        e.crc = crc;
         offsets.push_back(uint32_t(at));
         std::string head = header(e, false, 0);
         if (!send(head)) return false;
         at += head.size();
-        std::ifstream in(e.path, std::ios::binary);
-        uint64_t left = e.size;
-        while (left) {
-            in.read(buffer.data(), std::streamsize(std::min<uint64_t>(left, buffer.size())));
-            const auto got = size_t(in.gcount());
-            if (!got || !send(std::string(buffer.data(), got))) return false; // cut short: the browser sees a broken zip
-            left -= got;
-            at += got;
-        }
+        uint32_t going = 0;
+        if (!read_whole(file.fd, e.size, buffer, [&](const char* p, size_t n) { going = crc32_of(p, n, going); return send(std::string(p, n)); }))
+            return false; // cut short: the browser sees a broken zip
+        if (going != e.crc) return false;
+        at += e.size;
+        sent.push_back(std::move(e));
     }
     std::string directory;
-    for (size_t n = 0; n < plan.entries.size(); ++n) directory += header(plan.entries[n], true, offsets[n]);
+    for (size_t n = 0; n < sent.size(); ++n) directory += header(sent[n], true, offsets[n]);
     std::string end;
     le32(end, 0x06054b50u);
     le16(end, 0);

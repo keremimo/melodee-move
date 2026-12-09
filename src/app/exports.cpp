@@ -139,6 +139,7 @@ std::string Exports::start(Kind what) {
             now.name = free_name(folder, stem, what == Kind::Live ? ".als" : ".xpj");
             now.file = folder_of(what) + "/" + now.name + (what == Kind::Live ? " Project" : ".xpj");
             now.busy = true;
+            now.stoppable = true;
         }
         // Synth tracks with notes go as their prints: those printed first (tick()).
         prints_pending = 0;
@@ -176,7 +177,10 @@ std::string Exports::start(Kind what) {
                 if (!track.used()) continue;
                 stem_mask |= 1u << t;
                 char text[40];
-                std::snprintf(text, sizeof text, "%02u %s", t + 1, track.name[0] ? track.name : ("Track " + std::to_string(t + 1)).c_str());
+                std::string named = track.name[0] ? std::string(track.name) : "Track " + std::to_string(t + 1);
+                for (char& c : named) // a file's name: a "/" (or ":", "\\", a control) would be a folder or nothing
+                    if (c == '/' || c == '\\' || c == ':' || static_cast<unsigned char>(c) < 32) c = '-';
+                std::snprintf(text, sizeof text, "%02u %s", t + 1, named.c_str());
                 stem_names[t] = text;
             }
             for (unsigned b = 0; b < melodee::bus_count; ++b) { // a bus something sends into
@@ -387,6 +391,7 @@ void Exports::project_job() {
     {
         std::lock_guard<std::mutex> guard(lock);
         name = now.name;
+        now.stoppable = false; // the writing itself runs through; its prints before it could be called off
     }
     std::error_code e;
     fs::create_directories(path, e);

@@ -68,7 +68,8 @@ struct Step {
     // whether anything outside the tracks.
     std::bitset<melodee::track_count> tracks;
     bool globals = false;
-    bool tempo_only = true; // of the globals, only the tempo and swing
+    bool tempo_only = true; // of the globals, only the tempo, swing and the Looper's values (each sent as it is)
+    bool looper = false;    // the Looper's values (project.looper) among them
     size_t bytes = 0;       // what it holds, as History counted it when kept (step_bytes)
     bool empty() const {
         return project.empty() && extras.empty() && samples.empty() && chops.empty() && patterns.empty() && modules.empty();
@@ -123,6 +124,9 @@ public:
     void slots_in_use(std::vector<bool>& used) const;
     // The baseline's bytes of the project, for the tests.
     size_t baseline_bytes() const { return base_bytes.size(); }
+    // A field of the project changed where no step should hold it (a controller's bend or mod wheel, MIDI in):
+    // the baseline takes it as it is now, so no step compares it.
+    void absorb(const melodee::Project& project, const void* field, size_t size);
 
 private:
     void diff(const Live& now, Step& step) const;

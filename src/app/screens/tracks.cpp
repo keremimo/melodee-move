@@ -49,6 +49,7 @@ public:
             return true;
         }
         if (job == Job::MoveTrack) { // Melodee's Move: a track, then where it goes; one there trades places
+            if (copy_from >= 0 && !moving) copy_from = -1; // a copy begun: Shift pressed meanwhile starts a move, never turns it into one
             if (copy_from < 0) { if (used) { copy_from = int(t); moving = true; } return true; }
             if (int(t) == copy_from) return true;
             int from = copy_from;
@@ -61,6 +62,7 @@ public:
             return true;
         }
         if (job == Job::CopyTrack) {
+            if (copy_from >= 0 && moving) { copy_from = -1; moving = false; } // a move begun, Shift let go: a copy starts here instead
             if (copy_from < 0) { if (used) copy_from = int(t); return true; }
             if (int(t) == copy_from) return true;
             pending_from = copy_from;

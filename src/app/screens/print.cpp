@@ -55,8 +55,8 @@ public:
     bool job(Job job, const bindings::Use& use) override {
         auto& printer = studio.song_desk().printer();
         switch (job) {
-        case Job::Back:
-            if (printer.busy()) { printer.cancel(); studio.say("CALLED OFF"); return true; }
+        case Job::Back: // this track's print called off; another track's goes on (its own sheet calls it off)
+            if (printer.busy() && printer.progress().track == track) { printer.cancel(); studio.say("CALLED OFF"); return true; }
             studio.close();
             return true;
         case Job::PrintPattern: {
@@ -119,8 +119,15 @@ public:
         auto& printer = studio.song_desk().printer();
         auto progress = printer.progress();
         std::string owner = tag();
+        if (progress.busy && progress.track != track) { // another track's print: this one's waits for it
+            ui::rail(g, "PRNT", std::to_string(track + 1), owner);
+            move::draw_text(g, ui::content_x + 2, 4, "TRACK " + std::to_string(progress.track + 1));
+            move::draw_text(g, ui::content_x + 2, 14, "PRINTING FIRST");
+            ui::detail(g, "BACK");
+            return;
+        }
         if (progress.busy) {
-            ui::rail(g, "PRNT", std::to_string(track + 1), std::to_string(progress.through + 1) + "/" + std::to_string(progress.count));
+            ui::rail(g, "PRNT", std::to_string(track + 1), std::to_string(std::min<unsigned>(progress.through + 1u, progress.count)) + "/" + std::to_string(progress.count)); // the freeze, after the last
             move::draw_text(g, ui::content_x + 2, 1, "PRINTING");
             if (progress.pattern >= 0) move::draw_text(g, ui::content_x + 2, 11, melodee::print_pattern_name(unsigned(progress.pattern)), 3);
             ui::progress(g, {ui::content_x + 44, 13, ui::content_width - 46, 9}, progress.fraction);
@@ -243,7 +250,7 @@ public:
             return true;
         case Job::Back: studio.close(); return true;
         case Job::ListTurn: case Job::ListTurnFine: return true;
-        default: return false;
+        default: return changes_print(job); // what it asks about waits for the answer (Rec, a step, a knob)
         }
     }
     void lights(move::Lights& lights) override {

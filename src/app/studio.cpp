@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "app/studio.h"
+#include "app/exports.h"
 #include "app/new_project.h"
 #include "app/pad_layout.h"
 #include "app/prints.h"
@@ -315,7 +316,7 @@ Studio::Studio(std::string library_folder, std::string home_folder, std::string 
         if (modules[t] && modules[t]->entry != melodee::no_plugin) engine->offer_plugin(modules[t]->entry, &modules[t]->runner);
     pad_response.store(settings.response);
     pad_pressure.store(settings.pressure);
-    send({Type::Click, 0, 0, uint16_t(click_volume), int16_t(click_on)});
+    send_click(true);
     loop_desk = std::make_unique<LoopDesk>(*this);
     loop_desk->set_latency(loop_latency_setting);
     // The Looper follows the project (projects.h's hooks): its playing loops
@@ -326,7 +327,9 @@ Studio::Studio(std::string library_folder, std::string home_folder, std::string 
     opened.push_back([this](const std::string&) { loop_desk->reopen(); });
     opened.push_back([this](const std::string&) { sampler_shell->project_opened(); }); // its audio tracks' takes
     opened.push_back([this](const std::string& now) { seq->project_opened(now); });   // Loop Mode's loops, the pages
+    opened.push_back([this](const std::string&) { send_repeat_pressure(); });       // Note Repeat's PRESSURE, the file's
     seq->project_opened(path); // the loops Move.settings kept, if they are this project's
+    send_repeat_pressure(); // Note Repeat's PRESSURE, as the file has it
     set_module_tempo(song->tempo / 10.0f);
     audio_track.store(int(selected));
     audio_kind.store(int(kind(selected)));
@@ -577,8 +580,9 @@ int Studio::note_for(unsigned at, int octave_now) const {
     return std::clamp(synth_base_note + 12 * octave_now + pad_steps(uint8_t(at), pad_layout(), 5), 0, 127);
 }
 
-void Studio::select(unsigned t) {
+void Studio::select(unsigned t, bool keep_screens) {
     t %= melodee::track_count;
+    const bool same_kind = kind(t) == kind(selected);
     if (typing) finish_typing(true);
     if (t != selected) {
         selected = t;
@@ -592,7 +596,7 @@ void Studio::select(unsigned t) {
     refresh_pads();
     engine->watch_taps(kind(t) == TrackKind::Kit ? int(t) : -1); // the pads' flare
     publish_pads();
-    home();
+    if (!keep_screens || !same_kind) home(); // another kind: its own Play screen under everything
 }
 
 void Studio::apply_track(unsigned t) {
@@ -601,6 +605,8 @@ void Studio::apply_track(unsigned t) {
     Command command {Type::TrackLoad, uint8_t(t)};
     command.track_pack = pack;
     if (!send(command)) delete pack;
+    if (seq) seq->lanes_again(int(t % melodee::track_count)); // its lanes off, off again
+    send_repeat_pressure(int(t % melodee::track_count));
 }
 
 ModuleTrack& Studio::make_module_track(unsigned t) {
@@ -627,6 +633,8 @@ bool Studio::new_track(unsigned t, TrackKind made) {
     const uint8_t colour = song->tracks[t].colour; // one picked while it was empty stays
     song->tracks[t] = fresh_track(made, t);
     song->tracks[t].colour = colour;
+    shifts[t] = 0; // Shift + Plus/Minus is not kept: a new track starts unshifted
+    pad_solos[t] = {};
     if (made == TrackKind::Synth) make_module_track(t);
     apply_track(t);
     changed();
@@ -642,6 +650,9 @@ void Studio::delete_track(unsigned t) {
     song->tracks[t] = melodee::Track {};
     song->tracks[t].mix = mix;
     song->tracks[t].colour = colour;
+    shifts[t] = 0;
+    pad_solos[t] = {};
+    mixing::knob_fx_forget(*this, t); // a track made there later starts without Knob FX
     for (auto& pattern : bank->at[t]) pattern = melodee::Pattern {};
     apply_track(t);
     if (t == selected) select(t);
@@ -652,7 +663,10 @@ bool Studio::copy_track(unsigned from, unsigned to) {
     from %= melodee::track_count;
     to %= melodee::track_count;
     if (from == to || !song->tracks[from].used()) return false;
-    drop_module_track(to);
+    if (song->tracks[from].engine == EngineKind::Plugin && !modules[from]) return false; // another host's plug-in: its own copy is its host's to make
+    drop_module_track(to); // after the refusal: a target refused keeps its module
+    shifts[to] = 0;
+    pad_solos[to] = {};
     auto copy = song->tracks[from];
     copy_text(copy.name, std::string(song->tracks[from].name).substr(0, 20) + "+");
     if (copy.engine == EngineKind::Plugin && modules[from]) {
@@ -662,8 +676,6 @@ bool Studio::copy_track(unsigned from, unsigned to) {
         module.saved = module_state(from);
         module.job = module.saved.module;
         module.job_restores = true;
-    } else if (copy.engine == EngineKind::Plugin) {
-        return false; // another host's plug-in: its own copy is its host's to make
     }
     copy.mix = song->tracks[to].mix; // the target keeps its strip, as Melodee's Copy leaves it
     release_chain_fx(song->tracks[to].fx);
@@ -681,7 +693,8 @@ ModuleTrack* Studio::module_track(unsigned t) { return modules[t % melodee::trac
 void Studio::select_pad(unsigned at) {
     auto& track = current();
     if (at >= melodee::sampler_pads) return;
-    if (at != track.last_pad) { track.last_pad = uint8_t(at); changed(); }
+    // The pad played last is kept with the project, but playing one is no edit: no UNSAVED, no BACK: DISCARDS (the next save takes it).
+    if (at != track.last_pad) track.last_pad = uint8_t(at);
     if (track.levels && track.levels_pad != at) { // 16 Pitches play the pad picked
         track.levels_pad = uint8_t(at);
         refresh_pads();
@@ -925,23 +938,23 @@ void Studio::pads_play(int t) {
     pads_track.store(t >= 0 ? t % int(melodee::track_count) : -1, std::memory_order_relaxed);
 }
 
-std::string Studio::install(std::unique_ptr<Sample> sample, unsigned t, unsigned at, bool keep) {
+std::string Studio::install(std::unique_ptr<Sample> sample, unsigned t, unsigned at, bool keep, int layer_at) {
     if (song->tracks[t].engine != EngineKind::Sampler) return "NOT A KIT";
-    const bool layered = layer_target.layer > 0 && layer_target.track == int(t) && layer_target.pad == int(at);
+    const bool layered = layer_at > 0 && at < melodee::sampler_pads;
     if (sample->instrument && layered) return "NOT ON A LAYER"; // an instrument is the pad's whole sound
     std::string error;
     int slot = add_sample(std::move(sample), error);
     if (slot < 0) return error;
     if (samples[size_t(slot)]->instrument) landings->start(*samples[size_t(slot)]); // its files land, each zone silent till then
-    if (layer_target.layer > 0 && layer_target.track == int(t) && layer_target.pad == int(at) && song->tracks[t].pads[at].used()) {
+    if (layered && song->tracks[t].pads[at].used()) {
         // Onto a layer of the pad (LAYERS): it keeps its tune, level and velocities.
         melodee::PadSound sound = song->tracks[t].pads[at];
-        auto& layer = sound.layers[size_t(layer_target.layer - 1) % (melodee::pad_layers - 1)];
+        auto& layer = sound.layers[size_t(layer_at - 1) % (melodee::pad_layers - 1)];
         layer.sample = uint16_t(slot);
         layer.start = layer.end = 0;
         set_pad(t, at, sound);
         char text[32];
-        std::snprintf(text, sizeof text, "ON %c%02u LAYER %d", 'A' + int(at / 16 % 8), at % 16 + 1, layer_target.layer % 4 + 1);
+        std::snprintf(text, sizeof text, "ON %c%02u LAYER %d", 'A' + int(at / 16 % 8), at % 16 + 1, layer_at % 4 + 1);
         say(text);
         return {};
     }
@@ -1007,11 +1020,18 @@ void Studio::set_solo(unsigned t, bool on) {
     changed();
 }
 
+void Studio::send_click(bool again) {
+    bool on = click_on && (!seq || seq->click_wanted());
+    if (!again && int(on) == click_sent) return;
+    click_sent = int(on);
+    send({Type::Click, 0, 0, uint16_t(click_volume), int16_t(on)});
+}
+
 void Studio::set_click(bool on, unsigned level) {
     click_on = on;
     click_volume = std::min(level, 100u);
-    send({Type::Click, 0, 0, uint16_t(click_volume), int16_t(click_on)});
-    changed();
+    send_click(true);
+    settings_changed(); // Move.settings' click and click_level (AUTOSAVE off too)
 }
 
 // ---------------------------------------------------------------- Schwung's modules, under `lock`
@@ -1280,6 +1300,9 @@ bool Studio::move_track(unsigned from, unsigned to) {
     // Whole, mix strip and colour too, and what names either track by its number follows it (track_swap.h).
     const auto moved = move_swap::swap_tracks(*song, *bank, from, to);
     std::swap(modules[from], modules[to]);             // each module keeps its entry: the track names it
+    std::swap(shifts[from], shifts[to]);
+    std::swap(pad_solos[from], pad_solos[to]);
+    seq->tracks_moved(from, to);                       // Loop Mode's loops and the lanes off follow their tracks
     apply_track(from);
     apply_track(to);
     if (moved.beyond_tracks()) rebuild_wanted = true;  // the song, the Looper, the mix: the engine rebuilt, parked
@@ -1303,6 +1326,9 @@ void Studio::finish_typing(bool cancelled) {
 // ---------------------------------------------------------------- undo (history.h)
 
 Live Studio::live() {
+    move_extras.track_out = midi.track_out; // the tracks' MIDI OUT, Midi's: compared and restored with the rest
+    for (unsigned t = 0; t < melodee::track_count; ++t) // the modules bypassed, their players': the same
+        move_extras.bypass[t] = modules[t] && modules[t]->player.bypassed.load() ? 1 : 0;
     Live now {*song, *bank, move_extras};
     for (unsigned t = 0; t < melodee::track_count; ++t) {
         const auto* module = modules[t].get();
@@ -1384,6 +1410,7 @@ bool Studio::redo() {
 }
 
 void Studio::apply_step(const Step& step, bool forward) {
+    midi.track_out = move_extras.track_out; // the tracks' MIDI OUT as undone or redone (live())
     auto module_of = [&](unsigned t) -> const Step::Module* {
         for (const auto& change : step.modules)
             if (change.track == t) return &change;
@@ -1442,14 +1469,21 @@ void Studio::apply_step(const Step& step, bool forward) {
         send({Type::Swing, 0, 0, 0, int16_t(song->swing)});
         set_module_tempo(song->tempo / 10.0f);
         if (!step.tempo_only) rebuild_wanted = true;
+        if (step.looper) loops().send_values(); // live, the loops kept and the transport going (a rebuild restarts it)
     }
     // The selected track as the pads play it, and its Play screen if its kind changed.
     auto was = TrackKind(audio_kind.load(std::memory_order_relaxed));
     audio_kind.store(int(kind(selected)), std::memory_order_relaxed);
     audio_octave.store(octave(selected), std::memory_order_relaxed);
     if (kind(selected) != was) home();
+    refresh_pads(); // the pads as the audio thread plays them: 16 Pitches, the bank, the levels pad, as undone or redone
     // The audio tracks' takes as the patterns now have them (a take loaded or recorded over, undone or redone).
     sampling().restore_audio();
+    bypass_modules(); // the modules bypassed as undone or redone, their tracks made again above
+    send_repeat_pressure();
+    for (auto* screen : stack)
+        if (screen) screen->undone(); // a screen's copy of what it edits (Chop's slices) read again
+    restore_fx(); // a Schwung effect removed and undone: back as it was; one loaded and undone: let go
     // What the modules' remaking changed (an entry let go) is no step.
     history.close(live(), {}, -1, Clock::now(), false);
     for (auto& module : modules)
@@ -1799,12 +1833,15 @@ Studio::Parked Studio::park_engine() {
 
 std::string Studio::rebuild() {
     std::unique_ptr<melodee::ProjectPack> pack;
-    bool was_playing = false;
+    bool was_playing = false, song_was = false;
+    unsigned song_at = 0;
     {
         std::lock_guard<std::mutex> guard(lock);
         rebuild_wanted = false;
         pack = std::make_unique<melodee::ProjectPack>(*song, *bank); // allocates: here, never on the audio thread
         was_playing = engine->playing();
+        song_was = was_playing && arranger && arranger->song_playing();
+        song_at = engine->song_bar();
     }
     auto parked = park_engine();
     if (parked.result == Parked::Failed) {
@@ -1818,8 +1855,12 @@ std::string Studio::rebuild() {
     pack.reset(); // the patterns played before, freed here
     arranger->printer().opened(); // reload let the frozen tracks' prints go: read and sent again
     std::lock_guard<std::mutex> guard(lock);
-    send({Type::Click, 0, 0, uint16_t(click_volume), int16_t(click_on)});
-    if (was_playing) play(); // reload stops the transport: it goes on from the top
+    send_click(true);
+    seq->lanes_again(); // the lanes off, off again
+    send_repeat_pressure();
+    // Reload stops the transport: it goes on, the song from its bar (an undo of a song edit as it plays), else from the top.
+    if (song_was) arranger->play_from(song_at);
+    else if (was_playing) play();
     return {};
 }
 
@@ -1969,7 +2010,7 @@ void Studio::service() {
         auto sample = keys || instrument_file(job.path) ? read_any_sample(job.path, error, &cache) : read_sample(job.path, error, &cache);
         std::lock_guard<std::mutex> guard(lock);
         if (!sample) { say(upper(error).substr(0, 16)); continue; }
-        auto failed = keys ? install_keys(std::move(sample), job.track) : install(std::move(sample), job.track, job.pad, job.keep);
+        auto failed = keys ? install_keys(std::move(sample), job.track) : install(std::move(sample), job.track, job.pad, job.keep, job.layer);
         if (!failed.empty()) { say(failed); continue; }
         char label[8];
         std::snprintf(label, sizeof label, "%c%02u", 'A' + int(job.pad / 16), job.pad % 16 + 1);
@@ -2003,7 +2044,7 @@ void Studio::service() {
     std::vector<ProjectJob> asked;
     {
         std::lock_guard<std::mutex> guard(lock);
-        rebuild_now = rebuild_wanted;
+        rebuild_now = rebuild_wanted && !(arranger && arranger->exports().busy()); // a mixdown plays the song through: after it
         asked.swap(project_jobs);
     }
     if (rebuild_now) rebuild();
@@ -2267,7 +2308,12 @@ void Studio::run_file_jobs() {
 }
 
 void Studio::stopping() {
-    loop_desk->flush(std::chrono::milliseconds(300)); // a loop being written is waited for, a moment
+    bool autosave = false;
+    {
+        std::lock_guard<std::mutex> guard(lock);
+        autosave = settings.autosave;
+    }
+    if (autosave) loop_desk->flush(std::chrono::milliseconds(300)); // a loop being written is waited for, a moment (AUTOSAVE off: as saved)
     bool unsaved = false;
     std::string settings_now; // the main volume turned and not written yet
     {
@@ -2425,6 +2471,17 @@ void Studio::setup_modules_from(const PluginStates& states, const melodee::Print
             module.job_restores = !module.job.empty();
         }
     }
+    bypass_modules(); // as the file has them (MoveExtras, read before this)
+}
+
+void Studio::send_repeat_pressure(int track) {
+    for (unsigned t = 0; t < melodee::track_count; ++t)
+        if (track < 0 || int(t) == track) send({Type::Repeat, uint8_t(t), 0, 5, int16_t(move_extras.repeat_pressure[t] != 0)});
+}
+
+void Studio::bypass_modules() {
+    for (unsigned t = 0; t < melodee::track_count; ++t)
+        if (modules[t]) modules[t]->player.bypassed.store(move_extras.bypass[t] != 0);
 }
 
 void Studio::free_unused_slots() {
@@ -2469,8 +2526,15 @@ std::string Studio::save_project(const std::string& as) {
 }
 
 std::string Studio::open_project(const std::string& file, bool fresh, bool save_first) {
-    // Other areas' last writes into it, while the audio thread still runs (the Looper's playing loops).
-    for (const auto& hook : closing) if (hook) hook();
+    // Other areas' last writes into it, while the audio thread still runs (the Looper's playing loops):
+    // only where it is saved as it goes (AUTOSAVE off, or REVERT: its loops' files too as they were saved).
+    bool writes = false;
+    {
+        std::lock_guard<std::mutex> guard(lock);
+        writes = save_first && settings.autosave;
+    }
+    if (writes)
+        for (const auto& hook : closing) if (hook) hook();
     // What is open now, saved first (AUTOSAVE off, or REVERT: left as it was saved).
     {
         std::unique_lock<std::mutex> guard(lock);
@@ -2558,10 +2622,12 @@ std::string Studio::open_project(const std::string& file, bool fresh, bool save_
         settings_dirty = true; // Move.settings' last: this one opens at the next start
         settings_at = Clock::now();
         midi.read_section_of(path); // its tracks' MIDI OUT (none in a new one or a copy: AUTO)
+        shifts.fill(0); // the last project's Shift + Plus/Minus is not this one's
+        pad_solos.fill({});
         selected = 0;
         stack.clear();
         select(0);
-        send({Type::Click, 0, 0, uint16_t(click_volume), int16_t(click_on)});
+        send_click(true);
         set_module_tempo(song->tempo / 10.0f);
         restored = false; // the service thread reads its samples and modules next, the Loading sheet up
         history.reset(live());
@@ -2631,9 +2697,12 @@ std::string Studio::load_kit(const std::string& file) {
         copy.mix = song->tracks[t].mix;       // the track keeps its strip
         copy.colour = song->tracks[t].colour; // and its colour
         copy_text(copy.name, std::string(kit->name));
+        const bool was_kit = song->tracks[t].engine == EngineKind::Sampler;
+        release_chain_fx(song->tracks[t].fx); // the kit whole, its effects too: the track's own let go,
+        import_chain_fx(copy.fx, states);     // the file's its own instances here
         song->tracks[t] = copy;
         apply_track(t);
-        select(t);
+        select(t, was_kit); // a kit already: the screen it was asked from stays (the browser); an empty track: the kit's Play
         name_step("LOAD KIT", int(t)); // one undo brings the track back as it was
         close_step();
         changed();
@@ -2651,6 +2720,16 @@ void Studio::run_project_job(const ProjectJob& job) {
         std::lock_guard<std::mutex> guard(lock);
         return listing_folder.empty() ? projects_root() : projects_root() + "/" + listing_folder;
     };
+    auto save_if_changed = [&] {
+        bool unsaved = false;
+        {
+            std::lock_guard<std::mutex> guard(lock);
+            unsaved = dirty && settings.autosave; // AUTOSAVE off: only SAVE writes it
+        }
+        if (unsaved) save_now();
+    };
+    // A copy of the open project is of it as it is now, not of the file before its last edits (autosave's wait).
+    if (job.kind == Kind::Duplicate || job.kind == Kind::Copy) save_if_changed();
     switch (job.kind) {
     case Kind::List: break;
     case Kind::Open: {
@@ -2698,17 +2777,22 @@ void Studio::run_project_job(const ProjectJob& job) {
         break;
     }
     case Kind::Rename: {
-        bool open_one = false;
+        bool open_one = false, open_inside = false; // the open project, or a folder holding it
         {
             std::lock_guard<std::mutex> guard(lock);
             open_one = job.path == path;
+            open_inside = !open_one && path.size() > job.path.size() && path.compare(0, job.path.size(), job.path) == 0 && path[job.path.size()] == '/';
         }
         failed = projects::rename(job.path, job.name, made);
-        if (failed.empty() && open_one) {
+        if (failed.empty() && (open_one || open_inside)) {
             std::lock_guard<std::mutex> guard(lock);
-            path = made; // the open project follows its file
-            copy_text(song->name, job.name);
-            changed();
+            if (open_one) {
+                path = made; // the open project follows its file
+                copy_text(song->name, job.name);
+                changed();
+            } else {
+                path = made + path.substr(job.path.size()); // and its folder (its loops went with it)
+            }
             settings_dirty = true; // Move.settings' last follows it, AUTOSAVE off too
             settings_at = Clock::now();
         }
@@ -2746,9 +2830,9 @@ void Studio::run_project_job(const ProjectJob& job) {
     }
     case Kind::LoadKit: failed = load_kit(job.path); break;
     case Kind::Copy: { // onto a pad: a copy of the project there, what was there gone (asked first)
-        auto folder = folder_path();
-        if (!job.name.empty()) failed = projects::remove(job.name);
-        if (failed.empty()) failed = projects::duplicate(job.path, made);
+        auto folder = folder_path(); // the folder in view, which may not be the copied one's
+        failed = projects::duplicate(job.path, made, folder);
+        if (failed.empty() && !job.name.empty()) failed = projects::remove(job.name); // replaced once the copy is there
         if (failed.empty() && job.pad >= 0) projects::keep_pad(folder, fs::path(made).filename().string(), job.pad);
         break;
     }
@@ -2764,10 +2848,12 @@ void Studio::run_project_job(const ProjectJob& job) {
             auto other_bank = std::make_unique<melodee::PatternBank>();
             PluginStates states;
             MoveExtras extras_there;
-            failed = read_project_file(job.path, *other, *other_bank, states, &extras_there);
+            melodee::PrintTable prints_there; // its prints and frozen tracks (PRNT, FRZN), kept
+            failed = read_project_file(job.path, *other, *other_bank, states, &extras_there, &prints_there);
             if (failed.empty()) {
                 extras_there.colour = job.colour;
-                auto bytes = project_file_bytes(*other, *other_bank, states, &extras_there);
+                auto bytes = project_file_bytes(*other, *other_bank, states, &extras_there, &prints_there);
+                Midi::carry_section(job.path, bytes); // its tracks' MIDI OUT (MVMO), as project_bytes() writes it
                 failed = write_whole(job.path, bytes.data(), bytes.size());
             }
         }
@@ -2777,14 +2863,8 @@ void Studio::run_project_job(const ProjectJob& job) {
     // A project opened: its samples and modules read now, the Loading sheet up meanwhile.
     if (job.kind == Kind::Open || job.kind == Kind::New || job.kind == Kind::Revert) restore();
     // Saved before the folder is read, so the open one shows as it is.
-    if (job.kind != Kind::List && job.kind != Kind::Open && job.kind != Kind::New && job.kind != Kind::Save && job.kind != Kind::Revert) {
-        bool unsaved = false;
-        {
-            std::lock_guard<std::mutex> guard(lock);
-            unsaved = dirty && settings.autosave; // AUTOSAVE off: only SAVE writes it
-        }
-        if (unsaved) save_now();
-    }
+    if (job.kind != Kind::List && job.kind != Kind::Open && job.kind != Kind::New && job.kind != Kind::Save && job.kind != Kind::Revert)
+        save_if_changed();
     std::string relative;
     {
         std::lock_guard<std::mutex> guard(lock);

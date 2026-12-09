@@ -257,13 +257,19 @@ void solo_pad(Studio& studio, unsigned t, unsigned pad) {
     bool alone = !track.pad_muted(pad);
     for (unsigned n = 0; n < melodee::sampler_pads && alone; ++n)
         if (n != pad && track.pads[n].used() && !track.pad_muted(n)) alone = false;
+    // Soloed: the mutes as they were kept, the first solo's (another pad soloed meanwhile keeps them); let go, they come back.
+    auto& solo = studio.pad_solo(t);
+    const bool restore = alone && solo.pad >= 0;
+    if (!alone && solo.pad < 0)
+        for (unsigned n = 0; n < melodee::sampler_pads; ++n) solo.before[n] = track.pad_muted(n);
     for (unsigned n = 0; n < melodee::sampler_pads; ++n) {
-        if (!track.pads[n].used() && n != pad) continue;
-        bool on = alone ? false : n != pad;
+        if (!track.pads[n].used() && n != pad && !restore) continue;
+        bool on = restore ? solo.before[n] : alone ? false : n != pad;
         if (track.pad_muted(n) == on) continue;
         track.set_pad_muted(n, on);
         studio.send({Type::PadMute, uint8_t(t), 0, uint16_t(n), int16_t(on)});
     }
+    solo.pad = alone ? -1 : int(pad);
     studio.changed();
 }
 
@@ -562,11 +568,23 @@ void knob_fx_pad(Studio& studio, unsigned t, unsigned pad) {
 
 bool knob_fx_all(Studio& studio) {
     auto& k = studio.project().knob_fx;
-    bool all = k.tracks == 0xffff;
-    k.tracks = all ? 0 : 0xffff;
+    uint16_t used = 0; // the tracks there are: an empty one made later starts without it
+    for (unsigned t = 0; t < melodee::track_count; ++t)
+        if (studio.project().tracks[t].used()) used = uint16_t(used | (1u << t));
+    bool all = used && (k.tracks & used) == used;
+    k.tracks = all ? 0 : used;
     send_knob_targets(studio, studio.track());
     studio.changed();
     return !all;
+}
+
+void knob_fx_forget(Studio& studio, unsigned t) {
+    auto& k = studio.project().knob_fx;
+    t %= melodee::track_count;
+    if (!k.track_on(t) && !k.any_pad(t)) return;
+    k.set_track(t, false);
+    k.pads[t] = {};
+    send_knob_targets(studio, t);
 }
 
 // ---------------------------------------------------------------- Pad FX and Flex Beat

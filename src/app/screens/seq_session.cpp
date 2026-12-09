@@ -234,6 +234,7 @@ public:
     using Screen::Screen;
     bindings::Screen screen_kind() const override { return bindings::Screen::List; }
     bool asks() const override { return true; }
+    bool keeps_pads() const override { return true; } // a question over Session: its pads launch nothing, sound nothing
     bool job(Job job, const bindings::Use&) override {
         auto* session = dynamic_cast<Session*>(studio.screen("session"));
         switch (job) {
@@ -270,6 +271,7 @@ class Scene final : public Screen {
 public:
     using Screen::Screen;
     bindings::Screen screen_kind() const override { return bindings::Screen::List; }
+    bool keeps_pads() const override { return true; } // the pads are columns to chain: no notes sounded or recorded
     void enter() override { chain.clear(); }
     bool job(Job job, const bindings::Use& use) override {
         auto& seq = studio.sequencer();

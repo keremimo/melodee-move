@@ -539,7 +539,12 @@ void test_screens(Rig& rig) {
     button(rig, Button::Shift, true);
     press(rig, Button::MainPush);
     button(rig, Button::Shift, false);
-    CHECK(studio.project().knob_fx.tracks == 0xffff || studio.project().knob_fx.tracks == 0);
+    {   // ALL TRACKS: the tracks there are (an empty one made later starts without it), or none
+        uint16_t used = 0;
+        for (unsigned t = 0; t < melodee::track_count; ++t)
+            if (studio.project().tracks[t].used()) used = uint16_t(used | (1u << t));
+        CHECK(studio.project().knob_fx.tracks == used || studio.project().knob_fx.tracks == 0);
+    }
     bool bypass = studio.project().knob_fx.bypass;
     button(rig, Button::Mute, true);
     press(rig, Button::MainPush);

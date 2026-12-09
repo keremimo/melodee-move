@@ -100,7 +100,7 @@ public:
         case Job::Bar: select(selected + (use.control == bindings::Control::Right ? 1 : -1)); return true;
         case Job::Bar16: {
             int to = int(first) + (use.control == bindings::Control::Right ? 16 : -16);
-            if (to < 0 || to >= int(melodee::max_bars)) return true;
+            if (to < 0 || to > last_bar()) return true;
             first = unsigned(to);
             select(int(first));
             return true;
@@ -137,7 +137,7 @@ public:
         lights.button(Button::Loop, white_bright);
         lights.button(Button::Back, white_dim);
         lights.button(Button::Left, selected > 0 ? white_dim : 0);
-        lights.button(Button::Right, white_dim);
+        lights.button(Button::Right, int(selected) < last_bar() ? white_dim : 0);
     }
     void draw(juce::Graphics& g) override {
         auto& seq = studio.sequencer();
@@ -167,9 +167,13 @@ private:
     unsigned first = 0; // the first bar on the steps
     int copied = -1;    // Copy + a step: the bar copied
 
+    int last_bar() const { // the pattern's last bar: past it Play's steps would show another
+        auto& seq = studio.sequencer();
+        return std::clamp(int(seq::bars_of(seq.pattern(), seq.bar_ticks())) - 1, 0, int(melodee::max_bars) - 1);
+    }
     void select(int bar) {
         auto& seq = studio.sequencer();
-        bar = std::clamp(bar, 0, int(melodee::max_bars) - 1);
+        bar = std::clamp(bar, 0, last_bar());
         selected = bar;
         first = unsigned(bar) / 16 * 16;
         // Note Mode's steps show the bar (its first page).

@@ -19,9 +19,10 @@ in the source has every control.
 - **Shift + Back**: back to Move, also when the Move started in Melodee.
   Save your Set before starting Melodee, as for any quit of Move.
 - **Power button**: Melodee asks **SHUT DOWN?**, with the battery's charge
-  beside it. Push the jogwheel to save and turn the Move off; **Back** keeps
-  it on. Held for ten seconds, the button turns the Move off at once,
-  unsaved.
+  beside it. Push the jogwheel to turn the Move off, saving first when
+  AUTOSAVE is on (with it off the project stays as you last saved it, and
+  the question says CHANGES NOT SAVED); **Back** keeps it on. Held for ten
+  seconds, the button turns the Move off at once, unsaved.
 - **Volume knob**: the volume, kept from one start to the next.
 
 ## The web page
@@ -196,8 +197,9 @@ An audio track plays a recording, a **take**, for each pattern.
 
 - **Push the jogwheel** for the browser: **a sound file pushed there becomes
   the playing pattern's take**. Melodee finds its tempo, sets the pattern to
-  its whole bars and turns WARP on, so it follows the project's tempo. Undo
-  brings back the take before it.
+  its whole bars and turns WARP on, so it follows the project's tempo (a file
+  whose tempo it cannot find plays at its own speed, WARP off, over the bars it
+  needs). Undo brings back the take before it.
 - **Sampling** opens its INPUT (source, monitor, gain); **Rec** arms it and
   the next pass of the pattern is recorded.
 - **Knobs 1-6** are the take's CLIP: level, start, end, fades, reverse.
@@ -239,7 +241,7 @@ sound to `+` and push.
 - **Shift + Step 13**, Song: the bank's four tracks as lanes, a row each,
   eight bars on the pads. Push on empty time to place a pattern; **Rec**
   writes the patterns you launch as clips. **Sampling** on Song exports a
-  mixdown, stems, MIDI or an MPC 3 project.
+  mixdown, stems, MIDI, an MPC 3 project or an Ableton Live Set.
 - **Shift + Step 12**, the Looper: a pad row a loop, L1 the top row.
 
 ## Saving

@@ -242,6 +242,31 @@ void test_page(const fs::path& scratch) {
         CHECK(read("Samples/Kits/Hat.wav") == "RIFF hat" && read("Samples/Snare.wav") == "RIFF");
     }
     CHECK(web::crc32_of("123456789", 9) == 0xcbf43926u); // the check value of CRC-32
+    {   // A file saved again between the plan and the sending (an autosave): its header's CRC is the bytes that go
+        // out; one of another length cuts the zip short.
+        web::ZipPlan plan;
+        CHECK(web::plan_zip((home / "Samples").string(), "Samples", plan).empty());
+        std::ofstream(home / "Samples/Kits/Hat.wav") << "RIFF hit"; // the same length, other bytes
+        std::string again;
+        CHECK(web::send_zip(plan, [&](const std::string& part) { again += part; return true; }) && again.size() == plan.bytes);
+        auto u16 = [&](size_t at) { return unsigned(uint8_t(again[at])) | unsigned(uint8_t(again[at + 1])) << 8; };
+        auto u32 = [&](size_t at) { return uint32_t(u16(at)) | uint32_t(u16(at + 2)) << 16; };
+        unsigned whole = 0;
+        for (size_t at = 0; at + 30 <= again.size() && u32(at) == 0x04034b50u;) { // each file: its header's CRC its bytes'
+            const size_t size = u32(at + 22), data = at + 30 + u16(at + 26) + u16(at + 28);
+            whole += web::crc32_of(again.data() + data, size) == u32(at + 14);
+            at = data + size;
+        }
+        CHECK(whole == 2);
+        juce::MemoryInputStream in(again.data(), again.size(), false);
+        juce::ZipFile zip(in);
+        const int index = zip.getIndexOfFileName("Samples/Kits/Hat.wav");
+        std::unique_ptr<juce::InputStream> entry(index >= 0 ? zip.createStreamForEntry(index) : nullptr);
+        CHECK(entry && entry->readEntireStreamAsString().toStdString() == "RIFF hit");
+        std::ofstream(home / "Samples/Kits/Hat.wav") << "RIFF hat, longer";
+        CHECK(!web::send_zip(plan, [](const std::string&) { return true; }));
+        std::ofstream(home / "Samples/Kits/Hat.wav") << "RIFF hat";
+    }
     CHECK(page.handle(request("GET", "/api/file", {{"path", "Samples"}}), none).status == 404); // a folder plays nothing
 
     // Nothing outside Melodee's folder, by name or by link.

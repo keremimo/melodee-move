@@ -189,7 +189,7 @@ void looper_buttons(const Studio& studio, move::Lights& lights, bool blink_on) {
     using namespace move;
     const auto& desk = studio.loops();
     const auto& looper = studio.host().looper();
-    for (auto b : {Button::Left, Button::Right, Button::Loop, Button::Menu, Button::Capture, Button::Copy, Button::Delete, Button::Undo})
+    for (auto b : {Button::Left, Button::Right, Button::Loop, Button::Menu, Button::Copy, Button::Delete}) // nothing here (Undo, Capture and Sampling still do)
         lights.button(b, 0);
     lights.button(Button::Back, white_dim);
     lights.button(Button::Mute, desk.mix(desk.selected).mute ? white_bright : white_dim);
@@ -199,7 +199,6 @@ void looper_buttons(const Studio& studio, move::Lights& lights, bool blink_on) {
     // Rec: red while a loop records or overdubs, blinking while one waits; dim when it can.
     lights.button(Button::Rec, looper.recording() ? colour::red : looper.armed() ? (blink_on ? colour::red : colour::off)
                              : desk.on() ? colour::dark_grey : colour::off);
-    lights.button(Button::Sample, 0);
 }
 
 bool blink() { return std::chrono::duration_cast<std::chrono::milliseconds>(Studio::Clock::now().time_since_epoch()).count() / 250 % 2 == 0; }
@@ -241,7 +240,7 @@ public:
             if (at.loop >= 0) desk.pad(unsigned(at.loop), at.job, true, Studio::Clock::now());
             return true;
         }
-        case Job::PlayPad: { // the track's 16 on a kit: the pad played becomes the last pad
+        case Job::PlayPad: case Job::SelectPadQuietly: { // the track's 16 on a kit: the pad played becomes the last pad
             auto at = looper_pad(unsigned(use.index));
             if (studio.kind() == TrackKind::Kit && at.track >= 0) studio.select_pad(studio.current().last_pad / 16 * 16 + unsigned(at.track));
             return true;

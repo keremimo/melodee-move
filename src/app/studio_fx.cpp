@@ -6,6 +6,7 @@
 // lets it go, destroyed off the audio thread.
 #include "app/studio.h"
 #include <algorithm>
+#include <bitset>
 #include <cctype>
 #include <cstdio>
 
@@ -96,6 +97,14 @@ void place(Studio& studio, unsigned chain, unsigned at, uint8_t entry) {
 }
 } // namespace
 
+unsigned Studio::fx_chain_of(uint8_t entry) const {
+    std::lock_guard<std::mutex> guard(lock);
+    for (unsigned chain = 0; chain < melodee::chain_count; ++chain)
+        for (const auto& s : project().chain(chain).slots)
+            if (s.kind == uint8_t(EffectKind::Plugin) && uint8_t(s.params[0]) == entry) return chain;
+    return selected;
+}
+
 unsigned Studio::fx_position(PagesTarget target) const {
     if (target.fx_entry == melodee::no_plugin || target.track >= melodee::chain_count) return 0;
     const auto& c = project().chain(target.track);
@@ -144,6 +153,9 @@ bool Studio::copy_fx(uint8_t from, unsigned chain, unsigned at) {
 
 void Studio::fx_released(uint8_t entry) {
     if (entry >= melodee::max_plugins || !fx[entry]) return;
+    // As it was, for an undo of whatever let it go (restore_fx()); a few kept.
+    fx_let_go.insert(fx_let_go.begin(), LetGo {entry, song->plugins[entry].name, fx_state(*fx[entry])});
+    if (fx_let_go.size() > 32) fx_let_go.pop_back();
     song->plugins[entry] = melodee::PluginRef {};
     if (fx[entry]->offered) {
         engine->offer_plugin(entry, nullptr); // handed back (take_back), then destroyed
@@ -152,6 +164,30 @@ void Studio::fx_released(uint8_t entry) {
         fx[entry].reset(); // never the audio thread's
     }
     fx[entry].reset();
+}
+
+void Studio::restore_fx() {
+    std::bitset<melodee::max_plugins> named;
+    for (unsigned n = 0; n < melodee::chain_count; ++n)
+        for (const auto& s : song->chain(n).slots)
+            if (s.kind == uint8_t(EffectKind::Plugin) && s.params[0] >= 0 && s.params[0] < int(melodee::max_plugins)) named.set(size_t(s.params[0]));
+    for (unsigned entry = 0; entry < melodee::max_plugins; ++entry) {
+        if (!named.test(entry)) {
+            if (fx[entry]) fx_released(uint8_t(entry)); // its loading undone, or its removal redone
+            continue;
+        }
+        if (fx[entry]) continue;
+        // Named again (its removal undone): the one let go there under that name, as it was.
+        auto kept = std::find_if(fx_let_go.begin(), fx_let_go.end(), [&](const LetGo& one) {
+            return one.entry == entry && one.name == std::string(song->plugins[entry].name);
+        });
+        if (kept == fx_let_go.end()) continue; // another host's plug-in: left as it is
+        fx[entry] = std::make_unique<FxModule>();
+        fx[entry]->entry = uint8_t(entry);
+        fx[entry]->saved = kept->state;
+        fx[entry]->job = kept->state.module; // the service thread loads it, then offers it to the engine
+        fx_let_go.erase(kept);
+    }
 }
 
 void Studio::release_chain_fx(const melodee::Chain& chain) {
@@ -175,6 +211,24 @@ void Studio::copy_chain_fx(melodee::Chain& chain) {
         s.params[0] = entry;
     }
     // Packed from the front again, where a slot was emptied.
+    std::stable_partition(chain.slots.begin(), chain.slots.end(), [](const melodee::EffectSlot& s) { return s.used(); });
+}
+
+void Studio::import_chain_fx(melodee::Chain& chain, const PluginStates& states) {
+    for (auto& s : chain.slots) {
+        if (s.kind != uint8_t(EffectKind::Plugin)) continue;
+        const auto from = uint8_t(s.params[0]);
+        SynthFile state;
+        if (from >= melodee::max_plugins || !read_synth_state(states[from], state)) { s = melodee::EffectSlot {}; continue; } // another host's
+        auto found = std::find_if(fx_catalog.begin(), fx_catalog.end(), [&](const ModuleInfo& info) { return info.id == state.module; });
+        ModuleInfo info = found != fx_catalog.end() ? *found : ModuleInfo {};
+        if (info.id.empty()) info.id = info.name = state.module;
+        uint8_t entry = reserve_fx_entry(info);
+        if (entry == melodee::no_plugin) { s = melodee::EffectSlot {}; continue; }
+        fx[entry]->saved = state;
+        fx[entry]->job = state.module;
+        s.params[0] = entry;
+    }
     std::stable_partition(chain.slots.begin(), chain.slots.end(), [](const melodee::EffectSlot& s) { return s.used(); });
 }
 
@@ -226,7 +280,7 @@ void Studio::service_fx() {
         std::unique_ptr<SchwungPages> pages;
         if (loaded)
             pages = start_pages(fx_host(uint8_t(entry)), *loaded, info.dir, saved.module == info.id ? saved.pages : std::vector<std::pair<std::string, std::string>> {},
-                                std::string(), PagesTarget {selected, uint8_t(entry)}); // no My Presets: an effect's state is not read
+                                std::string(), PagesTarget {fx_chain_of(uint8_t(entry)), uint8_t(entry)}); // no My Presets: an effect's state is not read
         std::lock_guard<std::mutex> guard(lock);
         FxModule* effect = fx[entry].get();
         if (!effect) continue; // let go meanwhile: `loaded` destroyed here, never played

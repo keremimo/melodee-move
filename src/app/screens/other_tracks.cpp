@@ -19,7 +19,10 @@ public:
     void enter() override { held.fill(false); }
 
     void input(const move::Input& input) override {
-        if (input.kind == move::Input::Kind::Pad && input.index < pad_count) held[input.index] = input.pressed;
+        if (input.kind == move::Input::Kind::Pad && input.index < pad_count) {
+            held[input.index] = input.pressed;
+            if (input.pressed) last_pad = int(input.index); // Drums' last hit, lit bright as on Keys
+        }
     }
     bool job(bindings::Job job, const bindings::Use& use) override {
         using bindings::Job;
@@ -32,7 +35,7 @@ public:
 
     void lights(move::Lights& lights) override {
         using namespace move;
-        key_pads(studio, lights, held); // as Keys & Scale lays them out (app/keys.h)
+        key_pads(studio, lights, held, last_pad); // as Keys & Scale lays them out (app/keys.h)
         steps_playhead(studio, lights);
         for (auto button : {Button::Left, Button::Right, Button::Loop, Button::Menu, Button::Back}) lights.button(button, 0);
         octave_or_bank_lights(studio, lights, lowest_octave, highest_octave);
@@ -42,6 +45,7 @@ protected:
     std::string lowest() const { return lowest_note(studio); }
     std::string name() const { return upper(studio.current().name).substr(0, 16); }
     std::array<bool, pad_count> held {};
+    int last_pad = -1;
 };
 
 class PluginPlay final : public NoteTrack {

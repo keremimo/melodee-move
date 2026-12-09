@@ -73,6 +73,11 @@ public:
     // and its track's speed laid on), and saved.
     void sync(unsigned track, unsigned number);
     void sync_track(unsigned track); // every pattern of a track (its speed changed)
+    void send_played(unsigned track, unsigned number); // as sync(), the project not marked changed (a lane off or on)
+    // The patterns with a lane off sent again as played: the engine was handed the bank as it is (a track loaded,
+    // the engine rebuilt), every lane on. `track` -1: every track's.
+    void lanes_again(int track = -1);
+    void tracks_moved(unsigned from, unsigned to); // two tracks traded places: their Loop Mode loops and lanes off with them
     // Launch (17.1.2): at the next bar while playing, at once when stopped;
     // an empty, free one as long as the one playing. Ends a chain.
     void launch(unsigned track, unsigned number);
@@ -100,12 +105,16 @@ public:
     // The page of steps in view (Left / Right), the steps a page.
     unsigned page() const;
     unsigned page_steps() const;
+    std::string bars_shown() const; // "BAR 3", or the bars a page holds ("BARS 1-2" at Q 1/8)
     void set_page(int page);
 
     // Loop Mode's loop (12.1): bars [from, to) of the selected pattern; from
     // above the first bar it plays as an editor's loop (EditLoop).
     unsigned loop_from(unsigned track, unsigned number) const;
     void set_loop(unsigned from_bar, unsigned to_bar);
+    // Roll's LOOP THE BAR and LOOP OFF: Loop Mode's loop too (lit and kept there), the pattern's length left as it is.
+    void loop_bar(unsigned bar);
+    void loop_off();
 
     // Workflow (Shift + Step 3, 13): kept with the Move's settings.
     struct Workflow {
@@ -123,7 +132,7 @@ public:
     bool recording() const { return rec; }
     bool counting_in() const;
     void record(bool on);
-    void press_record() { record(!rec && !rec_waiting); } // Rec's press: record, or stop (a count-in too)
+    void press_record() { record(!rec); } // Rec's press: record, or stop (a count-in too)
     // Note Repeat (11.6): the selected track's, its style (0 Repeat, 1-5
     // the arp Up, Down, Up-down, Random, Order) and rate (engine/arp.h).
     void set_repeat(unsigned track, bool on, unsigned style, unsigned rate); // style 0 Repeat, 1-5 the arp's modes
@@ -192,6 +201,7 @@ public:
 
     // What a step held shows: the step (from the pattern's top), its span.
     int held_step() const;
+    bool click_wanted() const { return !workflow.click_rec_only || rec || counting_in(); } // the metronome sounds now (on Rec only: recording, its count-in)
     bool trig_page = false; // a held step's knobs: Melodee's TRIG, not the locks
     bool peek_session = false; // Note/Session held: Session shows until it is let go (5)
 
@@ -204,12 +214,10 @@ private:
     void grow_take();
     void lights_steps(move::Lights& lights, Clock::time_point now);
     void lock_turn(unsigned knob, int delta);
-    void tap_tempo_job(bool halve, bool doubled);
     std::vector<uint8_t> step_keys() const;
     int step_pitch() const; // a kit's step's pitch: 16 Pitches' last pitch played, else 0
     bool pitch_pad(unsigned physical) const; // 16 Pitches' right 16 on the selected kit
     unsigned step_of(unsigned index) const; // a step button as a step of the pattern
-    bool on_tempo() const;
     melodee::Pattern copy_for(unsigned track, unsigned number) const;
     std::string screens_pad_name() const; // the last pad and its sample, as the card names it
 
@@ -225,8 +233,9 @@ private:
     int knob_shown = -1;
     Clock::time_point knob_until {};
     // Seq Record.
-    bool rec = false, rec_waiting = false; // waiting: the count-in, or Play to come
+    bool rec = false; // a take: its count-in too (counting_in())
     bool take_free = false;                // the take grows a free pattern
+    int take_at = 0;                       // where its playhead was last seen (Stop takes the place away first)
     unsigned take_track = 0, take_number = 0;
     bool any_written = false;
     struct HeldNote { int key = -1; unsigned track = 0, number = 0; uint32_t tick = 0, since = 0; int slice = -1; };
@@ -239,7 +248,6 @@ private:
     std::array<std::bitset<128>, melodee::track_count> midi_held {}; // MIDI in's keys held, a track each
     bool midi_entry_written = false;                                // ENTRY: MIDI keys written; the caret moves once they go
     void entry_write(const std::vector<int>& keys, int velocity);    // ENTRY: keys at the caret
-    bool click_now = false;
     // Capture.
     std::unique_ptr<melodee::CaptureRing> ring;
     uint32_t capture_since = 0;

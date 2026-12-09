@@ -192,7 +192,7 @@ public:
     const melodee::Track& current() const { return song->tracks[selected]; }
     TrackKind kind(unsigned track) const;
     TrackKind kind() const { return kind(selected); }
-    void select(unsigned track);
+    void select(unsigned track, bool keep_screens = false); // keep_screens: a mode or menu stays where the kind is the same
     // A new track of `kind` on empty track `track`; false when it is not empty.
     bool new_track(unsigned track, TrackKind kind);
     void delete_track(unsigned track);
@@ -270,8 +270,8 @@ public:
     // The layer the next sample loaded onto a pad goes on (LAYERS, kit_pages.cpp): 0 the pad's own.
     struct LayerTarget { int track = -1, pad = -1, layer = 0; };
     LayerTarget layer_target;
-    // `keep`: the pad keeps its values, only its sample and region new (Trim Sample).
-    std::string install(std::unique_ptr<Sample> sample, unsigned track, unsigned pad, bool keep = false); // empty on success
+    // `keep`: the pad keeps its values, only its sample and region new (Trim Sample). `layer` 1-3: onto that layer of the pad.
+    std::string install(std::unique_ptr<Sample> sample, unsigned track, unsigned pad, bool keep = false, int layer = 0); // empty on success
     // A sample into the project's first free slot, offered to the engine: the slot, or -1 and why.
     int add_sample(std::unique_ptr<Sample> sample, std::string& error);
     const melodee::SampleData* sample_of_slot(unsigned slot) const;
@@ -279,7 +279,8 @@ public:
     // one sample on its pad 1, its files landing on a thread of their own.
     std::string install_keys(std::unique_ptr<Sample> sample, unsigned track); // empty on success
     const Sample* keys_sample(unsigned track) const { return sample_of(track, 0); }
-    struct Job { std::string path; unsigned track, pad; bool keep = false; };
+    // `layer`: LAYERS' layer (1-3) it goes onto, as it was in hand when asked (the load lands after the page may be left).
+    struct Job { std::string path; unsigned track, pad; bool keep = false; int layer = 0; };
     std::vector<Job> jobs; // files to load (the service thread's)
     // A pad's region (or a layer's) written as a WAV, on the service thread
     // (Sample Options): Trim Sample (Samples/Edits/<NAME>-Trimmed.wav, then the
@@ -326,6 +327,9 @@ public:
     bool click() const { return click_on; }
     unsigned click_level() const { return click_volume; }
     void set_click(bool on, unsigned level);
+    // The metronome to the engine as it sounds now: on, and on Rec only (Workflow) while recording. `again`:
+    // sent even if unchanged (its level, an engine rebuilt).
+    void send_click(bool again = false);
 
     // A Schwung module's values (as the screen and the save see them).
     void synth_set(ModuleTrack& track, const std::string& key, const std::string& value);
@@ -338,9 +342,10 @@ public:
     // A module whose pages Schwung's code has (schwung_pages.h): a track's
     // synth, or a Schwung effect (its plug-in entry).
     struct PagesTarget {
-        unsigned track = 0;
+        unsigned track = 0;                    // a synth's track; an effect's chain (a track's, a bus's, the master's)
         uint8_t fx_entry = melodee::no_plugin;
-        bool operator==(const PagesTarget& o) const { return track == o.track && fx_entry == o.fx_entry; }
+        // An effect is its entry, wherever its pages were started from; a synth its track.
+        bool operator==(const PagesTarget& o) const { return fx_entry == o.fx_entry && (fx_entry != melodee::no_plugin || track == o.track); }
     };
     struct PagesSwap { PagesTarget target; std::string id; };
     PagesTarget pages_target;                   // whose pages screens/module_pages.cpp shows
@@ -590,6 +595,12 @@ public:
     // its settings taken from the track and sent to the engine.
     void send_arp(unsigned track);
     void set_key_shift(unsigned track, int shift) { shifts[track % melodee::track_count] = int8_t(std::clamp(shift, -24, 24)); publish_pads(); }
+    // A kit pad soloed (Shift + Mute + pad): which, and the pads' mutes before it, put back when it is let go. Not kept.
+    struct PadSolo {
+        int pad = -1;
+        std::array<bool, melodee::sampler_pads> before {};
+    };
+    PadSolo& pad_solo(unsigned track) { return pad_solos[track % melodee::track_count]; }
 
     // ---------------------------------------------------------- the mix and effects, under `lock`
     // What the mix keeps beside the project (mixing.h: the effect copied,
@@ -604,7 +615,13 @@ public:
     bool load_fx(unsigned chain, unsigned at, const std::string& id);
     // A copy of entry `entry`'s effect, its own instance set as it is.
     bool copy_fx(uint8_t entry, unsigned chain, unsigned at);
-    void fx_released(uint8_t entry); // its slot let it go: handed back, then destroyed
+    void fx_released(uint8_t entry); // its slot let it go: handed back, then destroyed (its state kept for an undo)
+    void restore_fx(); // after an undo or redo: the Schwung effects as the chains name them again
+    unsigned fx_chain_of(uint8_t entry) const; // the chain a Schwung effect is in (takes the lock)
+    // Another project's chain (LOAD KIT): its Schwung effects their own instances here, from that file's states; another host's left out.
+    void import_chain_fx(melodee::Chain& chain, const PluginStates& states);
+    void bypass_modules(); // each module track's player bypassed as move_extras says
+    void send_repeat_pressure(int track = -1); // Note Repeat's PRESSURE to the engine, as move_extras has it (-1: every track)
     FxModule* fx_module(uint8_t entry);
     void fx_set(FxModule& fx, const std::string& key, const std::string& value);
     // The sequencer (sequencer.h): the Move's step sequencing, Loop Mode,
@@ -737,6 +754,7 @@ private:
     std::atomic<unsigned> audio_beats {4}, audio_unit {4}; // the time signature, for the modules' transport
     std::array<PadStamp, pad_count> stamps {};
     std::unique_ptr<Sequencer> seq;
+    int click_sent = -1; // what send_click() sent last (-1 none)
     // Sampling's: the pads on a track other than the selected one (-1 none), and the speaker quiet.
     std::atomic<int> pads_track {-1}, pads_kind {0}, pads_octave {0};
     std::atomic<bool> speaker_quiet {false};
@@ -750,6 +768,7 @@ private:
     move::TripleBuffer<PadMap> pad_maps; // the MIDI thread's to write, the audio thread's to read
     // (Full Velocity is `full_level`, above, as the kit's sends read it.)
     std::array<int8_t, melodee::track_count> shifts {};
+    std::array<PadSolo, melodee::track_count> pad_solos {};
     // Audio thread: a note track's pad. `quiet`: another job has the pads
     // (bindings::pad_sounds()): its notes are worked out, not sent.
     // `velocity`: Full Velocity's 127, else Setup's pad response (as a kit's pads have it).
@@ -768,6 +787,13 @@ private:
     // their runners and goes first.
     std::array<std::unique_ptr<FxModule>, melodee::max_plugins> fx {};
     std::vector<std::unique_ptr<FxModule>> fx_leaving;
+    // The effects let go, newest first, as they were (an undo brings one back): its entry, its name, its state.
+    struct LetGo {
+        uint8_t entry = melodee::no_plugin;
+        std::string name;
+        SynthFile state;
+    };
+    std::vector<LetGo> fx_let_go;
     std::unique_ptr<LoopDesk> loop_desk; // made with the engine host, after the project is read
     int loop_latency_setting = LoopDesk::default_latency; // Move.settings' loop_latency, for the Looper made after
     std::unique_ptr<SongDesk> arranger; // song_desk()

@@ -39,6 +39,9 @@ public:
     // A question (yes / no): the wheel's push is its yes whatever is still held
     // from asking (Delete, Copy, a track button: MelodeeApp::act()).
     virtual bool asks() const { return false; }
+    // The pads are this screen's own (a sheet's columns, a question): they sound nothing and record nothing,
+    // whatever the rows under it would play (MelodeeApp::settle()).
+    virtual bool keeps_pads() const { return false; }
     // A job of the bindings table (src/app/bindings.h), the control's use
     // and where it came from. The app takes the jobs that are the same
     // everywhere (the track buttons, Play, the volume knob, typing); the
@@ -70,6 +73,8 @@ public:
     // Knob n's value back to its start (Delete + its touch where it has no
     // motion: Melodee's Erase + pot); false: nothing to reset.
     virtual bool reset_knob(unsigned) { return false; }
+    // An undo or redo changed the project: a screen keeping a copy of what it edits reads it again.
+    virtual void undone() {}
     // Fields for the status line (" key=value ..."), whether shown or not.
     virtual std::string status() const { return {}; }
 

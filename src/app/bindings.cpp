@@ -89,6 +89,7 @@ std::vector<Binding> make_table() {
         {"Step held + Left or Right (Loop)", S::Loop, T::Any, H::step, C::Left, G::Tap, J::NudgeBar, St::Done},
         {"Step held + Left or Right (Loop)", S::Loop, T::Any, H::step, C::Right, G::Tap, J::NudgeBar, St::Done},
         {"Copy held + Step", S::Play, T::Any, H::copy, C::Step, G::Press, J::CopyStep, St::Done},
+        {"Copy held + Step", S::Play, T::Any, H::copy | H::step, C::Step, G::Press, J::CopyStep, St::Done}, // the first held, the last pressed: a range
         {"Copy held + Step (Loop)", S::Loop, T::Any, H::copy, C::Step, G::Press, J::CopyBar, St::Done},
         {"Delete held + Step (Loop)", S::Loop, T::Any, H::del, C::Step, G::Press, J::ClearBar, St::Done},
         {"Step (Chop)", S::Chop, T::Any, H::none, C::Step, G::Press, J::PlayFromPart, St::Done},
@@ -220,6 +221,7 @@ std::vector<Binding> make_table() {
         {"Shift + Loop", S::Any, T::Any, H::shift, C::Loop, G::Tap, J::SeqPages, St::Done}, // a tap: held with the wheel, the length
         {"Loop held", S::Play, T::Any, H::none, C::Loop, G::Hold, J::Fill, St::Done},
         {"Mute", S::Play, T::Any, H::none, C::Mute, G::Tap, J::MuteSelected, St::Done},
+        {"Mute (Session)", S::Session, T::Any, H::none, C::Mute, G::Tap, J::MuteSelected, St::Done}, // the selected track, as in Play
         {"Shift + Mute", S::Any, T::Any, H::shift, C::Mute, G::Tap, J::UnmuteAll, St::Done},
         {"Undo", S::Any, T::Any, H::none, C::Undo, G::Tap, J::Undo, St::Done},
         {"Shift + Undo", S::Any, T::Any, H::shift, C::Undo, G::Press, J::Redo, St::Done},

@@ -419,7 +419,7 @@ void Printer::run() {
             r.serial = work->serial;
             std::lock_guard<std::mutex> guard(lock);
             if (!r.error.empty()) shown.error = r.error;
-            ready.push_back(std::move(r));
+            if (!cancelled.load()) ready.push_back(std::move(r)); // Back while it was packed: the track stays live
         }
         {
             std::lock_guard<std::mutex> guard(lock);

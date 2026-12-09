@@ -30,7 +30,11 @@ class SongExport final : public Screen {
 public:
     using Screen::Screen;
     bindings::Screen screen_kind() const override { return bindings::Screen::List; }
-    void enter() override { started = false; studio.song_desk().exports().seen(); }
+    void enter() override {
+        auto& exports = studio.song_desk().exports();
+        started = exports.busy() || exports.shown().done; // one under way, or done meanwhile, shown again (not the list: Back would cancel it unseen)
+        if (!started) exports.seen();
+    }
 
     bool job(Job job, const bindings::Use& use) override {
         auto& exports = studio.song_desk().exports();
@@ -89,7 +93,7 @@ public:
                 std::string clock = shown.tail > 0 ? "TAIL " + clock_of(shown.tail) : clock_of(shown.seconds) + " OF " + clock_of(shown.total);
                 move::draw_text(g, ui::content_x + 2, 40, clock);
             }
-            ui::detail(g, "BACK: STOP");
+            ui::detail(g, shown.stoppable ? "BACK: STOP" : "PLEASE WAIT"); // an MPC 3 or Live project being written runs through
             return;
         }
         if (shown.done) {

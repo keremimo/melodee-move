@@ -12,6 +12,7 @@
 //
 // Back leaves each too. The steps count the bar's beats while the song plays.
 #include "app/screens/common.h"
+#include "app/sequencer.h"
 #include <cmath>
 
 namespace app::screens {
@@ -51,8 +52,7 @@ public:
 
 protected:
     virtual void turn(int delta) = 0;
-    // The Shift + Step that opened it, which closes it again (none: the
-    // metronome's turns it on or off and shows it).
+    // The Shift + Step that opened it, which closes it again.
     virtual bindings::Job again() const { return bindings::Job::Nothing; }
     void big(juce::Graphics& g, const std::string& value, const std::string& under) {
         move::draw_text(g, ui::content_x + 4, 4, value, 3);
@@ -87,6 +87,24 @@ public:
         return {"TEMPO", text, (studio.tempo() - 300) / 2700.0f};
     }
     std::string knob_owner() const override { return "TMPO"; }
+    bool job(bindings::Job job, const bindings::Use& use) override {
+        using bindings::Job;
+        switch (job) {
+        case Job::ToggleStep: case Job::StepLengthTo: // a step, another still held or not: a tap
+            studio.sequencer().tap(std::chrono::steady_clock::now());
+            studio.name_step("TEMPO");
+            return true;
+        case Job::Bar: { // < HALF, DOUBLE >: a step of its own, as the wheel's tempo is (Play's Left and Right make none)
+            unsigned tempo = studio.tempo();
+            studio.close_step(); // what came before is a step of its own
+            studio.set_tempo(use.control == bindings::Control::Left ? tempo / 2 : tempo * 2);
+            studio.name_step("TEMPO");
+            studio.close_step();
+            return true;
+        }
+        default: return Setting::job(job, use);
+        }
+    }
     void lights(move::Lights& lights) override {
         Setting::lights(lights);
         lights.button(move::Button::Left, move::white_dim);  // < HALF
@@ -117,6 +135,8 @@ public:
     std::string knob_owner() const override { return "MET"; }
 
 private:
+    // Shift + Step 6 again: the app turns the click over first (on or off, as each press), then it closes, as Steps 5 and 7.
+    bindings::Job again() const override { return bindings::Job::Metronome; }
     void turn(int delta) override { studio.set_click(studio.click(), unsigned(std::clamp(int(studio.click_level()) + delta, 0, 100))); }
 };
 

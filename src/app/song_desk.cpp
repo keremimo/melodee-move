@@ -220,7 +220,8 @@ bool SongDesk::set_bars(int index, int bars) {
     auto& s = song();
     if (index < 0 || index >= int(s.count)) return false;
     Clip clip = s.clips[size_t(index)];
-    unsigned want = unsigned(std::clamp(bars, 1, int(melodee::max_bars)));
+    // Up to a pattern's 128 bars, or the clip's own length where it is longer already (not cut by a turn).
+    unsigned want = unsigned(std::clamp(bars, 1, std::max(int(melodee::max_bars), int(clip.bars))));
     if (want == clip.bars || clip.bar + want > melodee::song_bars) return false;
     s.erase(unsigned(index)); // placed again: a longer clip cuts what it now covers
     clip.bars = uint16_t(want);
@@ -380,6 +381,7 @@ bool SongDesk::take_jam(std::string& said) {
     cursor = took.at;
     send_song();
     said = "JAM AT BAR " + std::to_string(took.at + 1) + (took.left_out ? ", SOME LEFT OUT" : "");
+    jam = decltype(jam) {}; // taken: Capture dark until more is played, a second press lays nothing twice
     return true;
 }
 

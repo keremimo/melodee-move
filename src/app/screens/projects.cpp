@@ -50,6 +50,7 @@ public:
         read();
         picked = -1;
         copy_from.clear();
+        asked_open.clear();
     }
     bindings::Screen screen_kind() const override { return bindings::Screen::Overview; }
 
@@ -77,6 +78,7 @@ public:
             return true;
         case Job::ProjectPage:
             page = unsigned(std::clamp(int(page) + (use.control == bindings::Control::Plus ? 1 : -1), 0, int(pages()) - 1));
+            if (picked >= 0 && unsigned(picked) / projects::pads_a_page != page) picked = -1; // Back, Play, a track button: only what is shown
             return true;
         case Job::CopyProject: {
             const Entry* item = studio.listing.at(pad_slot);
@@ -97,6 +99,7 @@ public:
                 if (studio.playing()) studio.stop(); else studio.play();
                 return true;
             }
+            if (!confirm_losing(item->path)) return true;
             Studio::ProjectJob open;
             open.kind = Studio::ProjectJob::Kind::Open;
             open.path = item->path;
@@ -114,8 +117,12 @@ public:
         case Job::SelectTrack: leave(use.index); return true; // a track button: into it, that track
         case Job::Back:
             if (!copy_from.empty()) { copy_from.clear(); return true; }
-            // Out of a folder with nothing picked but the open project (picked for it on the way in).
-            if (!studio.listing.relative.empty() && (picked < 0 || (entry() && entry()->path == studio.project_path()))) { go_up(); return true; }
+            // Out of a folder with nothing picked but the open project (picked for it on the way in), or a folder.
+            if (!studio.listing.relative.empty() &&
+                (picked < 0 || (entry() && (entry()->path == studio.project_path() || entry()->kind == Entry::Kind::Folder)))) {
+                go_up();
+                return true;
+            }
             leave(-1);
             return true;
         case Job::BackToPlay: studio.home(); return true;
@@ -228,6 +235,20 @@ private:
     mutable int picked = -1;   // page * 32 + pad of the one picked; -1 none yet
     mutable unsigned seen = 0; // the listing last looked at
     std::string copy_from;     // Copy + a pad: the project to copy, until a pad takes it
+    std::string asked_open;    // AUTOSAVE off with changes: the project (or a new one, "+") whose opening was asked about once
+
+    // Opening another project leaves the open one's changes behind with AUTOSAVE off: asked once
+    // ("CHANGES LOST: AGAIN", as the OPEN row's second push), the same again opens it.
+    bool confirm_losing(const std::string& target) {
+        if (studio.settings.autosave || !studio.dirty || target == studio.project_path()) { asked_open.clear(); return true; }
+        if (asked_open != target) {
+            asked_open = target;
+            studio.say("CHANGES LOST: AGAIN");
+            return false;
+        }
+        asked_open.clear();
+        return true;
+    }
 
     unsigned pages() const { return std::max(1u, studio.listing.pages); }
     // A new listing: the open project picked, if it is here and nothing else is.
@@ -299,10 +320,12 @@ private:
         Studio::ProjectJob open;
         open.track = track;
         if (picked >= 0 && !item) {
+            if (!confirm_losing("+" + std::to_string(picked))) return;
             open.kind = Studio::ProjectJob::Kind::New;
             open.pad = picked;
             studio.ask_projects(open);
         } else if (item && item->kind != Entry::Kind::Folder && item->path != studio.project_path()) {
+            if (!confirm_losing(item->path)) return;
             open.kind = Studio::ProjectJob::Kind::Open;
             open.path = item->path;
             studio.ask_projects(open);

@@ -50,7 +50,7 @@ std::string ScreenReader::view_name(const std::string& id, bool play) {
         {"copy-pad", "Copy pad"}, {"load-instruments", "Load instrument"}, {"load-modules", "Load module"},
         {"kit-pages", "Pad pages"}, {"kit-sources", "Kit source"}, {"looper-more", "Loop sheet"},
         {"looper-ask", "Looper question"}, {"load-kit", "Load kit"}, {"browser-options", "Browser options"},
-        {"load-samples", "Load sample"}, {"delete-file", "Delete file"}, {"midi-config", "MIDI settings"},
+        {"load-samples", "Load sample"}, {"delete-file", "Delete file"}, {"midi-config", "MIDI settings"}, {"midi-sync", "MIDI sync"},
         {"midi-sounds", "MIDI sounds"}, {"fx-browser", "Effects"}, {"fx-options", "Effect options"},
         {"chain", "Effect chain"}, {"knob-fx", "Knob FX"}, {"pad-fx", "Pad FX"}, {"pad-fx-options", "Pad FX options"},
         {"flex", "Flex Beat"}, {"new-track", "New track"}, {"sample-options", "Sample options"},

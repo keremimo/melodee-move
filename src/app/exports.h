@@ -56,6 +56,7 @@ public:
     // What the screen shows. Any thread.
     struct Shown {
         bool busy = false, done = false;
+        bool stoppable = true;      // false while an MPC 3 or Live project is written: Back cannot stop that part
         Kind kind = Kind::Mix32;
         std::string name, file;     // the export's name, and the file (or folder) relative to Melodee's
         float fraction = 0;         // of the song (and its tail)

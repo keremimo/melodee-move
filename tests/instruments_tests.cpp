@@ -854,12 +854,10 @@ void test_kit_instrument() {
             const auto* trim = melodee::find_trim(kit.zone_trims, 0, 1, kit.pads[0].sample);
             CHECK(trim && trim->tune == 7 && trim->level == -10);
             CHECK(!melodee::find_trim(kit.zone_trims, 0, 0, kit.pads[0].sample));
-            // Onto a layer: refused.
-            studio.layer_target = {0, 0, 1};
+            // Onto a layer (LAYERS' layer in hand when the load was asked): refused.
             std::string error;
             auto again = app::read_any_sample(folder + "/piano.sfz", error);
-            CHECK(again && studio.install(std::move(again), 0, 0) == "NOT ON A LAYER");
-            studio.layer_target = {};
+            CHECK(again && studio.install(std::move(again), 0, 0, false, 1) == "NOT ON A LAYER");
         }
         CHECK(melodee.save_now().empty());
     }

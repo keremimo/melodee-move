@@ -8,6 +8,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <thread>
 #include <vector>
@@ -346,6 +347,24 @@ Reply WebPage::make_folder(const Request& request) {
     return ok("{\"name\":" + melodee::web::json_text(name) + "}");
 }
 
+namespace {
+// Whether `target` is the project the Move has open, or a folder holding it, as Move.settings' last names it:
+// renamed or deleted from under it, the Move would save it again where it no longer is (its folder made anew).
+bool holds_open(const std::string& home, const std::string& target) {
+    std::ifstream in(fs::path(home) / "Move.settings");
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.rfind("last ", 0) != 0) continue;
+        std::error_code error;
+        const std::string open = fs::weakly_canonical(line.substr(5), error).string();
+        const std::string there = fs::weakly_canonical(target, error).string();
+        if (open.empty() || there.empty()) return false;
+        return open == there || (open.size() > there.size() && open.compare(0, there.size(), there) == 0 && open[there.size()] == '/');
+    }
+    return false;
+}
+} // namespace
+
 Reply WebPage::rename(const Request& request) {
     const std::string rel = query_of(request, "path");
     std::string from;
@@ -354,6 +373,7 @@ Reply WebPage::rename(const Request& request) {
     if (to_name.empty()) return error_reply(400, "Not a name the Move takes");
     std::error_code error;
     if (!fs::exists(fs::symlink_status(from, error))) return error_reply(404, "Not found");
+    if (holds_open(options.home, from)) return error_reply(409, "Open on the Move: open another there first");
     const fs::path to = fs::path(from).parent_path() / to_name; // in the same folder: a name, not a move
     if (fs::exists(fs::symlink_status(to, error))) return error_reply(409, "Already there");
     fs::rename(from, to, error);
@@ -369,6 +389,7 @@ Reply WebPage::remove(const Request& request) {
     if (rel.empty() || !place(rel, target)) return error_reply(403, "This one stays"); // Melodee's folder itself stays
     std::error_code error;
     if (!fs::exists(fs::symlink_status(target, error))) return error_reply(404, "Not found");
+    if (holds_open(options.home, target)) return error_reply(409, "Open on the Move: open another there first");
     fs::remove_all(target, error);
     if (error) return error_reply(500, "Could not delete it");
     ::sync();

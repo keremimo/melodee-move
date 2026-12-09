@@ -178,8 +178,8 @@ std::string free_name(const std::string& folder, const std::string& base) {
     }
 }
 
-std::string duplicate(const std::string& path, std::string& made) {
-    auto folder = fs::path(path).parent_path().string();
+std::string duplicate(const std::string& path, std::string& made, const std::string& into) {
+    auto folder = into.empty() ? fs::path(path).parent_path().string() : into;
     made = path_for(folder, free_name(folder, name_of(path)));
     std::error_code error;
     if (!fs::copy_file(path, made, error)) return "NOT COPIED";
@@ -211,14 +211,15 @@ std::string rename(const std::string& path, const std::string& name, std::string
 
 std::string remove(const std::string& path) {
     std::error_code error;
-    if (fs::is_directory(path, error)) {
+    const bool folder = fs::is_directory(path, error);
+    if (folder) {
         for (const auto& inside : fs::directory_iterator(path, error))
             if (inside.path().filename().string() != pads_file) return "FOLDER NOT EMPTY";
         fs::remove(fs::path(path) / pads_file, error);
     }
     if (!fs::remove(path, error)) return "NOT DELETED";
     keep_pad(fs::path(path).parent_path().string(), fs::path(path).filename().string(), -1);
-    if (auto loops = loops_of(path, name_of(path)); fs::is_directory(loops, error)) fs::remove_all(loops, error); // its loops go with it
+    if (auto loops = loops_of(path, name_of(path)); !folder && fs::is_directory(loops, error)) fs::remove_all(loops, error); // a project's loops go with it (a folder's name may be a project's)
     return {};
 }
 

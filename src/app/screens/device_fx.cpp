@@ -101,7 +101,10 @@ bool DeviceFx::job(const Item& item, Job job, const bindings::Use& use) {
     case Job::Page: // Shift + the wheel on a Schwung effect: moved along the chain, as Schwung's Shift + jog
         if (fx && !item.plus) {
             int way = use.delta > 0 ? 1 : -1;
+            studio.close_step(); // what came before is a step of its own; the move one too (Page is otherwise no step)
             mixing::move_effect(studio, item.chain, item.slot, way);
+            studio.name_step("MOVE FX");
+            studio.close_step();
             int to = int(item.slot) + way;
             if (to >= 0 && unsigned(to) < mixing::slots(studio, item.chain)) {
                 const auto& there = mixing::slot(studio, item.chain, unsigned(to));
@@ -113,7 +116,7 @@ bool DeviceFx::job(const Item& item, Job job, const bindings::Use& use) {
         if (fx && fx->module) { // into its pages (screens/module_pages.cpp), as Schwung's click on a box
             studio.desk.chain = item.chain; // where Swap Module puts the next (fx-browser)
             studio.desk.slot = item.slot;
-            studio.pages_target = {studio.track(), fx->entry};
+            studio.pages_target = {item.chain, fx->entry}; // its chain: a bus's or the master's too (Swap Module loads there)
             studio.push("module-pages");
             return true;
         }

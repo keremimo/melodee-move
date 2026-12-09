@@ -57,9 +57,17 @@ void Sampling::sense_input(uint8_t value) {
     input_known = true;
     if (!first && now == line) return;
     line = now;
-    // A hardware source follows the jack: the mic with no cable, the line (as it was last picked) with one.
-    if (!hardware(input.source)) return;
-    if (studio.host().recorder().state() != State::Idle) return; // stays while a take runs; next time
+    jack_waiting = true;
+    follow_jack();
+}
+
+// A hardware source follows the jack: the mic with no cable, the line (as it was last picked) with one.
+// A take running keeps its source: the change waits for its end (tick()), not for the jack's next change.
+void Sampling::follow_jack() {
+    if (!jack_waiting) return;
+    if (!hardware(input.source)) { jack_waiting = false; return; }
+    if (studio.host().recorder().state() != State::Idle) return;
+    jack_waiting = false;
     if (line && input.source == InputSource::Mic) set_source({line_choice});
     else if (!line && input.source != InputSource::Mic) { line_choice = input.source; set_source({InputSource::Mic}); }
     else changed();
@@ -282,7 +290,7 @@ bool Sampling::arm(unsigned pad) {
 }
 
 void Sampling::press_pad(unsigned pad) {
-    pad %= pad_count;
+    pad %= melodee::sampler_pads; // a kit pad, of the 128 (the bank in view)
     switch (phase()) {
     case Phase::Idle: arm(pad); return;
     case Phase::Armed: case Phase::Cued:
@@ -325,8 +333,8 @@ bool Sampling::recall() {
     if (ring.filled() < ring.rate() / 100) { studio.say("NOTHING HEARD YET"); return false; }
     const auto& pads_of = studio.project().tracks[kit].pads;
     int target = -1;
-    for (unsigned n = 1; n <= pad_count && target < 0; ++n) {
-        unsigned at = (studio.pad() + n) % pad_count;
+    for (unsigned n = 1; n <= melodee::sampler_pads && target < 0; ++n) { // the next empty one, of the kit's 128
+        unsigned at = (studio.pad() + n) % melodee::sampler_pads;
         if (!pads_of[at].used()) target = int(at);
     }
     if (target < 0) { studio.say("NO EMPTY PAD"); return false; }
@@ -351,6 +359,7 @@ bool Sampling::recall() {
 
 void Sampling::tick(bool in_view) {
     auto& host = studio.host();
+    follow_jack(); // a jack changed during a take: followed once it is done
     // An audio track selected, armed or recording takes its own source, its
     // MONITOR saying when it is heard: AUTO while it is armed or recording, ON
     // all the time, OFF never (Melodee's shell/audio_monitor.h). With another
@@ -551,6 +560,7 @@ void Sampling::land_take(Job& j) {
     recorder.spill(false);
     recorder.release();
     std::lock_guard<std::mutex> guard(studio.lock);
+    studio.close_step(); // what came before is a step of its own
     saving = false;
     auto parts = pads;
     auto starts = cuts;
@@ -586,6 +596,8 @@ void Sampling::land_take(Job& j) {
     last_pads = parts;
     last_cuts = starts;
     last_overview = overview;
+    studio.name_step("SAMPLE", int(kit)); // the take on its pads: a step, undone as one
+    studio.close_step();
     studio.say(name + " > " + pad_name(parts.front()));
 }
 
@@ -615,6 +627,7 @@ void Sampling::land_recall(Job& j) {
         sample = make_sample(j.path, std::move(data));
     }
     std::lock_guard<std::mutex> guard(studio.lock);
+    studio.close_step();
     recall_waiting = false;
     if (!copied) { studio.say("RECALL: TRY AGAIN"); recall_pad = -1; return; }
     if (!sound) { studio.say("ONLY SILENCE"); recall_pad = -1; return; }
@@ -629,6 +642,8 @@ void Sampling::land_recall(Job& j) {
     pad.sample = uint16_t(slot);
     studio.set_pad(j.track, unsigned(j.pad), pad);
     if (j.track == studio.track()) studio.select_pad(unsigned(j.pad));
+    studio.name_step("RECALL", int(j.track));
+    studio.close_step();
     studio.say(name + " > " + pad_name(unsigned(j.pad)));
 }
 

@@ -79,6 +79,7 @@ public:
     // ---------------------------------------------------------- under the lock
     bool on() const;
     void set_on(bool on);            // off: every loop cleared, its memory handed back
+    void send_values();              // the project's values to the Looper as they are (an undo or redo of them)
     unsigned memory_made() const;    // buffers made, of 8 (two a loop)
     bool memory_ready() const { return memory_made() >= 2 * loops; }
     unsigned holding() const;        // loops with audio

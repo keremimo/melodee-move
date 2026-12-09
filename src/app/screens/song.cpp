@@ -45,6 +45,7 @@ class Song final : public Screen {
 public:
     using Screen::Screen;
     bindings::Screen screen_kind() const override { return bindings::Screen::Song; }
+    bool keeps_pads() const override { return true; } // the pads are clips: Shift or a modifier held sounds no note either
 
     void enter() override { copied.reset(); zoom_turned = 0; }
 
@@ -63,7 +64,7 @@ public:
             int clip = desk.clip_at(at_track, bar);
             if (job == Job::SongPick) {
                 if (at_track != track) pick(at_track);
-                desk.cursor = bar;
+                move_cursor(int(bar)); // the last page's pads past the song's last bar: the last bar
             } else if (job == Job::SongCopyClip) {
                 // The clip to copy, then where it goes: kept as it was, a paste moving the others' places.
                 if (!copied) { if (clip >= 0) copied = desk.song().clips[size_t(clip)]; }
@@ -75,7 +76,7 @@ public:
             }
             return true;
         }
-        case Job::SongBar: desk.cursor = steps_first() + unsigned(use.index); return true;
+        case Job::SongBar: move_cursor(int(steps_first() + unsigned(use.index))); return true;
         case Job::SongLoopRange:
             if (use.held_step >= 0) desk.set_loop(steps_first() + unsigned(use.held_step), steps_first() + unsigned(use.index));
             return true;
@@ -96,8 +97,8 @@ public:
         case Job::SongDuplicate: desk.duplicate(desk.clip_here(track)); return true;
         case Job::SongDelete: desk.erase(desk.clip_here(track)); return true;
         case Job::SongLoopClip: desk.loop_clip(desk.clip_here(track)); return true;
-        case Job::TrackBank: { // the next or previous four, the same lane
-            int to = int(track) + (use.control == bindings::Control::Plus ? 4 : -4);
+        case Job::TrackBank: { // the four above or below, the same lane: the top row the bank's first, as Session's (Minus the next four)
+            int to = int(track) + (use.control == bindings::Control::Plus ? -4 : 4);
             if (to >= 0 && to < int(melodee::track_count)) pick(unsigned(to));
             return true;
         }

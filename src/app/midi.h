@@ -98,6 +98,8 @@ public:
     void read_section(const std::string& text);
     void append_section(std::vector<uint8_t>& project_bytes) const;
     void read_section_of(const std::string& project_path); // none there: every track AUTO
+    // Another project's file written again (its colour): its MIDI OUT section as the file has it, onto `bytes`.
+    static void carry_section(const std::string& project_path, std::vector<uint8_t>& bytes);
 
     // ---------------------------------------------------------- service thread
     // The SysEx files asked for, read (bounded) and handed to the audio

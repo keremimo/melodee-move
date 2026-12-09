@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "app/melodee_app.h"
 #include <cmath>
+#include "app/exports.h"
 #include "app/pad_layout.h"
 #include "app/prints.h"
 #include "app/sampling.h"
@@ -39,11 +40,31 @@ bool no_step(bindings::Job job) {
     using bindings::Job;
     switch (job) {
     case Job::PlayPad: case Job::PlayNote: case Job::PlayPitch: case Job::Aftertouch: case Job::SelectPadQuietly: case Job::PlaySlice:
-    case Job::MuteSelected: case Job::MuteTrack: case Job::SoloTrack: case Job::MuteStep: case Job::SoloStep: case Job::MutePad:
+    case Job::MuteSelected: case Job::MuteTrack: case Job::SoloTrack: case Job::MuteStep: case Job::SoloStep: case Job::MutePad: case Job::SoloPad:
     case Job::Octave: case Job::PadBank:
     case Job::PitchesOctave: case Job::ScaleStep: case Job::TrackBank: case Job::LaunchPattern: case Job::SelectBar: case Job::Bar:
     case Job::Bar16: case Job::PatternPage: case Job::PlayStop: case Job::Restart: case Job::SelectTrack: case Job::PickTrack:
     case Job::Focus: case Job::Page: case Job::PreviewProject: case Job::SelectProject:
+    case Job::RecordPad: case Job::RecordPadUp: // a take's pad picked; the take is a step of its own as it lands (SAMPLE)
+        return true;
+    default: return false;
+    }
+}
+
+// The jobs of Play's rows that still reach the Play screen and the pattern
+// from a screen over Play that leaves them (a menu, a sheet, the browser, the
+// Looper, the Mixer's screens, a module's pages): the pads still play and the
+// bank or octave in view moves with them ("Pads never wait"), Loop goes to
+// Loop Mode and held fills, Mute mutes the track. Play's steps, its Copy and
+// Delete, its pushes and the wheel's pages would edit what is not on screen
+// (a pattern cleared under the Looper, a module removed from the Mixer), so
+// they stop at the screen on top.
+bool passes_under(bindings::Job job) {
+    using bindings::Job;
+    switch (job) {
+    case Job::PlayPad: case Job::PlayNote: case Job::PlayPitch: case Job::Aftertouch: case Job::SelectPadQuietly: case Job::PadLevel:
+    case Job::Octave: case Job::PadBank: case Job::PitchesOctave: case Job::ScaleStep:
+    case Job::LoopMode: case Job::Fill: case Job::MuteSelected:
         return true;
     default: return false;
     }
@@ -142,6 +163,15 @@ bool MelodeeApp::trigger(bindings::Job job) {
         for (const auto& when : entry.triggers) {
             if (when.job != job) continue;
             if (when.kinds && !(when.kinds & kind_bit(studio.kind()))) continue;
+            // A menu of its own already open under the one on top (Setup under MIDI Config, ABOUT or LAYOUT):
+            // its Shift + Step again closes it, and what is over it, as on it.
+            for (size_t at = 0; at + 1 < studio.stack.size(); ++at) {
+                Screen* under = studio.stack[at];
+                if (!under || under->id() != entry.id || under->screen_kind() != bindings::Screen::List) continue;
+                while (studio.top() && studio.top() != under) studio.close();
+                studio.close();
+                return true;
+            }
             studio.open(entry.id);
             return true;
         }
@@ -167,7 +197,15 @@ bool MelodeeApp::global(bindings::Job job, const bindings::Use& use) {
         if (auto* top = studio.top(); top && top->screen_kind() == bindings::Screen::Overview && top->job(job, use)) return true;
         studio.select(bank + unsigned(use.index));
         return true;
-    case Job::TrackOptions: studio.options_track = bank + unsigned(use.index); studio.open("track-options"); return true;
+    case Job::TrackOptions: { // over the screen it was asked from (Knob FX, Pad FX, Flex stay under it: Back comes back to them)
+        Screen* top = studio.top();
+        const bool again = top && top->id() == "track-options";
+        if (again) top->leave(); // another track's asked for: the one in hand left as it was
+        studio.options_track = bank + unsigned(use.index);
+        if (again) top->enter();
+        else studio.push("track-options");
+        return true;
+    }
     case Job::PeekTrack: return true;
     case Job::PickTrack: case Job::CopyTrack: case Job::ClearTrack: case Job::MoveTrack:
         if (!holding()) return false; // the sixteen latched: the screen's
@@ -212,7 +250,9 @@ bool MelodeeApp::global(bindings::Job job, const bindings::Use& use) {
     }
     case Job::UnmuteAll: mixing::unmute_all(studio); studio.say("UNMUTED ALL"); return true;
     case Job::ShowMeter: meter_until = Clock::time_point::max(); return true;
-    case Job::Print: if (holding()) studio.select(held_track()); return false; // a track button held + Sampling: its PRINT opens
+    case Job::Print: // a track button held + Sampling: its PRINT opens, over the mode it was asked from (Session, Song)
+        if (holding() && held_track() != studio.track()) studio.select(held_track(), true);
+        return false;
     // Transport and volume.
     case Job::PlayStop:
         if (studio.playing()) { studio.stop(); studio.sampling().stop(); } // stops a recording too, as on the Move
@@ -249,6 +289,8 @@ bool MelodeeApp::global(bindings::Job job, const bindings::Use& use) {
             studio.say("CHORDS " + std::to_string(16 * track.bank + 1) + "-" + std::to_string(16 * track.bank + 32));
             return true;
         }
+        // Drums: the pads are drums, not the key's notes; a shift would change nothing seen (and the next layout's pads).
+        if (keys_mode(studio.current()) == KeysMode::Drums) { studio.say("DRUMS: NO KEY STEP"); return true; }
         int shift = studio.key_shift(studio.track()) + (use.control == bindings::Control::Plus ? 1 : -1);
         studio.set_key_shift(studio.track(), shift);
         auto notes = pad_notes(studio.project(), studio.current(), 0, shift);
@@ -318,7 +360,11 @@ void MelodeeApp::act(const bindings::Use& use) {
     using bindings::Control;
     using bindings::Gesture;
     auto& studio = *own;
-    const bindings::Binding* row = bindings::find(where(), use);
+    const auto at = where();
+    const bindings::Binding* row = bindings::find(at, use);
+    // A row of Play's reached from a screen over Play (Loop Mode is Play's pattern, shown by bars).
+    const bool over_play = row && row->screen == bindings::Screen::Play && at.screen != bindings::Screen::Play &&
+                           at.screen != bindings::Screen::Loop && bindings::under(at.screen) == bindings::Screen::Play;
     // Undo steps: a turn goes on while the same control turns; any other use
     // of a control closes the open one first (a pad's pressure is no use).
     bool turn = use.gesture == Gesture::Turn && use.control != Control::PadPressure;
@@ -336,9 +382,16 @@ void MelodeeApp::act(const bindings::Use& use) {
     last_job = job;
     std::string name = (turn && gesture_open) || job == bindings::Job::Undo || job == bindings::Job::Redo ? std::string() : step_name(job, use);
     if (studio.opening && job != bindings::Job::MainVolume) return; // a project opening: presses wait (the Loading sheet)
+    // A mixdown or stems play the song through and its tail: the transport is the export's until it is done (EXPORT's Back stops it).
+    if ((job == bindings::Job::PlayStop || job == bindings::Job::Restart || job == bindings::Job::PlaySong || job == bindings::Job::RestartSong) &&
+        studio.song_desk().exports().busy()) {
+        studio.say("EXPORT: BACK STOPS");
+        return;
+    }
     // A frozen track's sound, notes or menus: "Unfreeze track N?" first (prints.h).
-    if (Screen* top = studio.top(); top && top == studio.screen(home_screen(studio.kind())) && changes_print(job) &&
-                                    studio.song_desk().printer().asks(studio.track())) {
+    // Wherever the track is edited: its Play screen, its pad pages, Loop Mode (its pattern by bars).
+    if (Screen* top = studio.top(); top && (top->screen_kind() == bindings::Screen::Play || top->screen_kind() == bindings::Screen::Loop) &&
+                                    changes_print(job) && studio.song_desk().printer().asks(studio.track())) {
         studio.push("unfreeze");
         return;
     }
@@ -347,15 +400,25 @@ void MelodeeApp::act(const bindings::Use& use) {
         if (global(job, use)) return;
         Screen* top = studio.top();
         if (top && top->job(job, use)) return;
+        if (over_play && !passes_under(job)) return; // what the screen on top leaves of Play's, edits nothing hidden
+        // A knob the screen on top does not show (a menu, the browser, the Overview) turns nothing hidden under it:
+        // the knobs are the screen's eight (Loop Mode's are Play's, its pattern's).
+        bool knob = job == bindings::Job::TurnKnob || job == bindings::Job::TurnKnobFine || job == bindings::Job::SecondParameter ||
+                    job == bindings::Job::DeleteMotion || job == bindings::Job::ToggleMotion;
+        if (knob && top && top->screen_kind() != bindings::Screen::Play && top->screen_kind() != bindings::Screen::Loop &&
+            top->knob(unsigned(use.index)).name.empty())
+            return;
         // The track's Play screen under the one on top keeps what that one leaves.
         if (auto* play = studio.screen(home_screen(studio.kind())); play && play != top && play->job(job, use)) return;
         // Then the sequencer (sequencer.h): the steps, bars and patterns, Rec, Capture.
         if (studio.sequencer().job(job, use)) return;
         if (trigger(job)) return;
         // Delete + a knob's touch with no motion to delete: Melodee's Erase + pot, the value back to its start.
+        // Play's knob only where the screen on top shows none of its own there (TRIM's knob 1 is START, not Play's TUNE).
         if (job == bindings::Job::DeleteMotion && top) {
             if (top->reset_knob(unsigned(use.index))) studio.name_step("RESET " + top->knob(unsigned(use.index)).name);
-            else if (auto* play = studio.screen(home_screen(studio.kind())); play && play != top && play->reset_knob(unsigned(use.index)))
+            else if (auto* play = studio.screen(home_screen(studio.kind()));
+                     play && play != top && top->knob(unsigned(use.index)).name.empty() && play->reset_knob(unsigned(use.index)))
                 studio.name_step("RESET " + play->knob(unsigned(use.index)).name);
         }
     }();
@@ -387,7 +450,7 @@ void MelodeeApp::settle() {
     bool looping = at.screen == bindings::Screen::Looper;
     uint16_t held = gestures.held(bindings::Control::Pad);
     studio.loop_pads(looping, (held & ~(bindings::held::shift | bindings::held::pad)) == 0);
-    studio.quiet_pads(!bindings::pad_sounds(at, held, looping ? 4 : 0));
+    studio.quiet_pads(!bindings::pad_sounds(at, held, looping ? 4 : 0) || (studio.top() && studio.top()->keeps_pads()));
     if (studio.pitches()) studio.refresh_pads(); // 16 Pitches follow the project's key, wherever it was set
 }
 
@@ -474,8 +537,33 @@ void MelodeeApp::lights(move::Lights& lights, Clock::time_point now) {
     lights.button(Button::Mute, studio.current().mix.mute ? white_bright : white_dim);
     lights.button(Button::Play, studio.playing() ? colour::green : colour::dark_grey);
     lights.button(Button::Shift, studio.shift ? white_bright : white_dim);
-    lights.button(Button::Delete, studio.typing ? white_dim : 0);
-    lights.button(Button::Copy, 0);
+    // Copy and Delete lit where they do something, as the white buttons are: a row of the screen in view that taps
+    // them or holds them with a pad, a step or the wheel's push (Play's, over Play, only where they reach it).
+    auto works_with = [&](bindings::Control button, uint16_t held_bit) {
+        const auto at = where();
+        const bool over_play = at.screen != bindings::Screen::Play && at.screen != bindings::Screen::Loop &&
+                               bindings::under(at.screen) == bindings::Screen::Play;
+        auto works = [&](const bindings::Use& use) {
+            const auto* row = bindings::find(at, use);
+            return row && row->status == bindings::Status::Done && row->job != bindings::Job::Nothing &&
+                   !(over_play && row->screen == bindings::Screen::Play && !passes_under(row->job));
+        };
+        bindings::Use use;
+        use.control = button;
+        use.gesture = bindings::Gesture::Tap;
+        if (works(use)) return true;
+        for (auto control : {bindings::Control::Pad, bindings::Control::Step, bindings::Control::WheelPush}) {
+            use = {};
+            use.control = control;
+            use.held = held_bit;
+            if (works(use)) return true;
+        }
+        return false;
+    };
+    lights.button(Button::Delete, studio.typing || works_with(bindings::Control::Delete, bindings::held::del) ? white_dim : 0);
+    lights.button(Button::Copy, !studio.typing && works_with(bindings::Control::Copy, bindings::held::copy) ? white_dim : 0);
+    // Undo lit where it does something (Shift held: Redo), as the white buttons are.
+    lights.button(Button::Undo, (studio.shift ? studio.history.can_redo() : studio.history.can_undo()) ? white_dim : 0);
     // Sampling: Monitor, the speaker, the pads on a source (src/app/sampling.h); its light where it records.
     studio.sampling().tick(studio.top() && studio.top()->id() == "sampling");
     lights.button(Button::Sample, studio.kind() == TrackKind::Kit || studio.kind() == TrackKind::Audio ? colour::dark_grey : colour::off);
@@ -495,9 +583,9 @@ void MelodeeApp::lights(move::Lights& lights, Clock::time_point now) {
     }
     for (unsigned n = 0; n < move::knob_count; ++n) lights.knob(n, 0); // the knobs' lights off, unless a screen lights them
     if (auto* top = studio.top()) {
+        studio.sequencer().transport_lights(lights, now); // Rec, Capture; a screen with its own (the Looper, Song, an audio track) lights them over
         top->lights(lights);
         if (!holding() && top->screen_kind() == bindings::Screen::Play) studio.sequencer().lights(lights, now); // the steps
-        studio.sequencer().transport_lights(lights, now); // Rec, Capture
     }
     settings_lights(lights, now); // Setup's pad lights, brightness and the light show
     if (holding()) {
@@ -512,7 +600,10 @@ void MelodeeApp::lights(move::Lights& lights, Clock::time_point now) {
             const auto* row = bindings::find(at, use);
             if (!row) { use.gesture = bindings::Gesture::Tap; row = bindings::find(at, use); } // a tap's job (Shift + Step 16)
             bool works = row && row->status == bindings::Status::Done;
-            bool on = (row && row->job == bindings::Job::Metronome && studio.click()) || (row && row->job == bindings::Job::FullVelocity && studio.full_velocity());
+            const auto& track = studio.current();
+            bool on = row && ((row->job == bindings::Job::Metronome && studio.click()) || (row->job == bindings::Job::FullVelocity && studio.full_velocity()) ||
+                              (row->job == bindings::Job::SixteenPitches && studio.pitches()) ||
+                              (row->job == bindings::Job::Repeat && (track.repeat || track.arp)));
             lights.step(step, !works ? colour::off : on ? colour::white : colour::light_grey);
             lights.step_icon(step, works ? white_bright : 0);
         }
@@ -630,18 +721,19 @@ bool MelodeeApp::draw_power(juce::Graphics& g) {
     auto power = session().power.load();
     int battery = session().battery.load();
     std::string name;
-    bool dirty = false;
+    bool dirty = false, saves = false;
     {
         std::lock_guard<std::mutex> guard(own->lock);
         name = upper(own->project_name());
         dirty = own->dirty;
+        saves = dirty && own->settings.autosave; // as stopping() saves: AUTOSAVE off keeps the project as it was saved
     }
     if (power == move::Power::Asking) {
         ui::system::Question q;
         q.rail_top = "PWR";
         if (battery >= 0) { q.rail_big = std::to_string(battery); q.rail_bottom = "%"; }
         q.asked = "SHUT DOWN?";
-        q.lines = {name.substr(0, 17), dirty ? "SAVED FIRST" : "ALL SAVED"};
+        q.lines = {name.substr(0, 17), saves ? "SAVED FIRST" : dirty ? "CHANGES NOT SAVED" : "ALL SAVED"};
         ui::system::question(g, q);
     } else {
         ui::rail(g, "PWR", "OFF", "");
@@ -649,7 +741,7 @@ bool MelodeeApp::draw_power(juce::Graphics& g) {
         move::draw_text(g, ui::content_x + 1, 1, "SHUTTING DOWN");
         g.fillRect(ui::content_x, 10, ui::content_width, 1);
         move::draw_text(g, ui::content_x + 1, 14, name.substr(0, 17));
-        move::draw_text(g, ui::content_x + 1, 23, dirty ? "SAVING" : "SAVED");
+        move::draw_text(g, ui::content_x + 1, 23, saves ? "SAVING" : dirty ? "NOT SAVED" : "SAVED");
     }
     return true;
 }

@@ -153,7 +153,25 @@ void LoopDesk::set_on(bool turn_on) {
         for (auto& l : studio.project().looper.loops) l.frames = 0;
         clear_loop = -1;
     }
+    // No undo step (a mode, as the transport): undone, the Looper went off and
+    // every loop's audio with it, which no redo brings back.
+    studio.not_a_step();
     studio.say(turn_on ? "LOOPER ON" : "LOOPER OFF");
+}
+
+void LoopDesk::send_values() {
+    const auto& lp = studio.project().looper;
+    auto send = [&](Do what, unsigned loop, int value) { studio.send({Type::Looper, uint8_t(loop), 0, uint16_t(what), int16_t(value)}); };
+    if (lp.on != looper().enabled_now()) send(Do::Enable, 0, lp.on);
+    send(Do::Quantize, 0, lp.quantize);
+    send(Do::Then, 0, lp.then);
+    send(Do::Transport, 0, lp.transport);
+    for (unsigned n = 0; n < loops; ++n) {
+        auto state = view(n).state;
+        send(Do::Feedback, n, lp.loops[n].feedback);
+        if (state == S::Empty || state == S::Armed) send(Do::Length, n, lp.loops[n].bars); // as ask() takes them
+        if (state != S::Recording && state != S::Overdub) send(Do::Source, n, lp.loops[n].source);
+    }
 }
 
 void LoopDesk::step_length(unsigned loop, int delta) {
@@ -284,6 +302,8 @@ void LoopDesk::tick(Clock::time_point now) {
             studio.say("NO CLICK CAME IN");
         }
     }
+    // The Looper left (or a screen over it) with its clear pad held: its release goes to another screen, so the hold is called off.
+    if (clear_loop >= 0 && !pads_shown.load(std::memory_order_relaxed)) clear_loop = -1;
     if (clear_loop >= 0 && now - clear_at >= clear_time) {
         unsigned loop = unsigned(clear_loop);
         clear_loop = -1;
@@ -321,8 +341,8 @@ void LoopDesk::observe(unsigned n, const View& v) {
 int LoopDesk::commit_pad() const {
     const auto& track = studio.current();
     if (track.engine != melodee::EngineKind::Sampler) return -1;
-    for (unsigned k = 1; k <= pad_count; ++k) {
-        unsigned at = (track.last_pad + k) % pad_count;
+    for (unsigned k = 1; k <= melodee::sampler_pads; ++k) { // the next empty one, of the kit's 128
+        unsigned at = (track.last_pad + k) % melodee::sampler_pads;
         if (!track.pads[at].used()) return int(at);
     }
     return -1;
@@ -602,6 +622,7 @@ void LoopDesk::run_commit(const CommitJob& job) {
     std::unique_ptr<Sample> sample;
     if (failed.empty()) sample = read_sample(file.string(), failed);
     std::lock_guard<std::mutex> guard(studio.lock);
+    studio.close_step(); // what came before is a step of its own
     if (!sample) { studio.say("COMMIT: NOT SAVED"); return; }
     auto& track = studio.project().tracks[job.track];
     if (track.engine != melodee::EngineKind::Sampler || track.pads[job.pad].used()) { studio.say("COMMIT: PAD TAKEN"); return; }
@@ -627,6 +648,8 @@ void LoopDesk::run_commit(const CommitJob& job) {
     std::snprintf(text, sizeof text, "%s TO %c%02u", loop_name(job.loop).c_str(), 'A' + int(job.pad / 16), job.pad % 16 + 1);
     studio.say(text);
     studio.changed();
+    studio.name_step("COMMIT", int(job.track)); // the loop on its pad (and its note): a step, undone as one
+    studio.close_step();
 }
 
 void LoopDesk::service() {

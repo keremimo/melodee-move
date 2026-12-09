@@ -1044,10 +1044,10 @@ void test_song_screens() {
     CHECK(has(status(), "song_cursor=3"));
     press(app, Button::Right);
     CHECK(has(status(), "song_cursor=11"));
-    // Plus and Minus: the bank of four lanes.
-    press(app, Button::Up);
-    CHECK(has(status(), "track=5 "));
+    // Plus and Minus: the bank of four lanes, as Session's rows (Minus the four below).
     press(app, Button::Down);
+    CHECK(has(status(), "track=5 "));
+    press(app, Button::Up);
     CHECK(has(status(), "track=1 "));
     // The wheel's push on a clip: its jobs; the seventh unmutes it.
     turn_wheel(app, -8);

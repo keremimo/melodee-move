@@ -27,10 +27,13 @@ std::string row_text(const std::string& label, const std::string& value) {
 
 class MidiConfig final : public Screen {
 public:
-    using Screen::Screen;
+    explicit MidiConfig(Studio& studio, int first = -1) : Screen(studio), first(first) {}
 
     bindings::Screen screen_kind() const override { return bindings::Screen::List; }
-    void enter() override { editing = panicked = false; }
+    void enter() override {
+        editing = panicked = false;
+        if (first >= 0) row = first;
+    }
 
     bool job(bindings::Job job, const bindings::Use& use) override {
         using bindings::Job;
@@ -52,7 +55,10 @@ public:
         }
     }
 
-    void lights(move::Lights& lights) override { lights.button(move::Button::Back, move::white_dim); }
+    void lights(move::Lights& lights) override { // the pads play the track and light as its Play screen's (UI.md), as Setup's
+        if (auto* play = studio.screen(home_screen(studio.kind())); play && play != this) play->lights(lights);
+        lights.button(move::Button::Back, move::white_dim);
+    }
 
     void draw(juce::Graphics& g) override {
         auto now = Studio::Clock::now();
@@ -144,15 +150,18 @@ private:
         case RecordCc: c.record_cc = uint8_t(std::clamp(int(c.record_cc) + delta, 0, 127)); break;
         default: return;
         }
-        studio.changed(); // Move.settings goes with the next save
+        studio.settings_changed(); // Move.settings', written on its own (AUTOSAVE off too)
     }
 
+    const int first; // the row it opens on; -1, the one it was left on
     int row = 0;
     bool editing = false, panicked = false;
 };
 
-// Opened from Setup's MIDI and MIDI SYNC rows (move-projects' screens/setup.cpp).
+// Opened from Setup's MIDI and MIDI SYNC rows (move-projects' screens/setup.cpp): MIDI on the row it was left
+// on, MIDI SYNC the same list from SYNC IN.
 RegisterScreen config("midi-config", make<MidiConfig>);
+RegisterScreen sync_door("midi-sync", [](Studio& studio) -> std::unique_ptr<Screen> { return std::make_unique<MidiConfig>(studio, SyncIn); });
 
 } // namespace
 } // namespace app::screens

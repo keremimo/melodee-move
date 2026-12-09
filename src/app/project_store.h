@@ -33,6 +33,12 @@ using PluginStates = std::array<std::vector<uint8_t>, melodee::max_plugins>;
 struct MoveExtras {
     uint8_t colour = 0; // the project's, on its Set Overview pad; 0: none picked
     uint8_t spare[15] {};
+    // Each track's MIDI OUT as Midi::track_out has it (the file keeps it in MVMO), here so an undo holds it.
+    std::array<uint8_t, melodee::track_count> track_out {};
+    // Each track's Schwung module bypassed (Mute + push): its player's flag, saved ("bypass N") and undone with the rest.
+    std::array<uint8_t, melodee::track_count> bypass {};
+    // Each track's Note Repeat PRESSURE (its velocity the pad's pressure): the project's Track has no field for it.
+    std::array<uint8_t, melodee::track_count> repeat_pressure {};
 };
 
 // Each file whole or not at all: a temporary file beside it, flushed,

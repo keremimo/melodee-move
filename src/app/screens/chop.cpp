@@ -68,6 +68,23 @@ public:
         chop_again();
     }
 
+    // An undo or redo: the chop as the project has it now, not as this screen last wrote it (the next edit
+    // would write that back).
+    void undone() override {
+        const Sample* sample = studio.sample_of(track, pad);
+        if (!sample) return;
+        const auto& sound = studio.project().tracks[track].pads[pad];
+        const auto* kept = studio.chop_of(sound.sample);
+        if (!kept || !kept->used()) return;
+        mode = kept->mode;
+        amounts[unsigned(mode)] = kept->amount;
+        slices = kept->slices;
+        if (selected >= slices.count) selected = slices.count ? slices.count - 1 : 0;
+        if (bank * bank_size >= std::max(1u, slices.count)) bank = 0;
+        manual_next = -1;
+        play_slices();
+    }
+
     void leave() override {
         stop_audition();
         if (sounding) studio.sound_pads(track); // the pads back as the kit has them

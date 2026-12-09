@@ -232,6 +232,8 @@ private:
 
     Studio& studio;
     bool input_known = false, line = false, to_speaker = true;
+    bool jack_waiting = false; // the jack changed, not followed yet (a take was running)
+    void follow_jack();
     melodee::InputSource line_choice = melodee::InputSource::Rear; // LINE, LINE L or LINE R, for when a cable is back
     // The take: its track and pads, its cuts, its file.
     unsigned track = 0;

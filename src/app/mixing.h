@@ -131,6 +131,7 @@ void knob_fx_bypass(Studio& studio);
 void knob_fx_track(Studio& studio, unsigned track);          // on or off for that track
 void knob_fx_pad(Studio& studio, unsigned track, unsigned pad); // on or off for that kit pad
 bool knob_fx_all(Studio& studio); // every track on, or (all on already) every one off; true: now on
+void knob_fx_forget(Studio& studio, unsigned track); // a track deleted: Knob FX off on it and its pads
 
 // ---------------------------------------------------------------- Pad FX and Flex Beat
 //

@@ -294,6 +294,7 @@ public:
         }
         case Job::OpenChain:
             if (page == Eq || page == Comp) { // the push: the EQ or the compressor on or off
+                if (half != subs_bank && studio.kind(studio.track()) == TrackKind::Empty) return true; // as its knobs: no strip there
                 const auto part = page == Eq ? melodee::StripPart::EqOn : melodee::StripPart::CompOn;
                 mixing::set_strip(studio, channel(), part, melodee::strip_get(studio.project().strip(channel()), part) ? 0 : 1);
                 return true;
@@ -768,7 +769,11 @@ public:
     void enter() override {
         auto& k = studio.project().knob_fx;
         browse = k.choice;
-        if (!k.on) mixing::knob_fx_on(studio, true); // the mode on, as the MPC's Knob FX button lit
+        if (!k.on) { // the mode on, as the MPC's Knob FX button lit: no undo step of its own ("MIXER" undone would turn it off)
+            studio.close_step();
+            mixing::knob_fx_on(studio, true);
+            studio.not_a_step();
+        }
     }
 
     bool job(Job job, const bindings::Use& use) override {
@@ -778,7 +783,9 @@ public:
         case Job::KnobFxAll: studio.say(mixing::knob_fx_all(studio) ? "ALL TRACKS" : "NO TRACKS"); return true;
         case Job::BypassEffect: mixing::knob_fx_bypass(studio); return true;
         case Job::KnobFxTrack: if (studio.kind(unsigned(use.index)) != TrackKind::Empty) mixing::knob_fx_track(studio, unsigned(use.index)); return true;
-        case Job::KnobFxPad: mixing::knob_fx_pad(studio, studio.track(), logical_pad(uint8_t(use.index), pad_layout())); return true;
+        case Job::KnobFxPad: // the kit pad there, of the bank in view (Plus and Minus), as on Play
+            if (int kit = studio.kit_pad_at(unsigned(use.index)); kit >= 0) mixing::knob_fx_pad(studio, studio.track(), unsigned(kit));
+            return true;
         case Job::TurnKnob: case Job::TurnKnobFine: {
             unsigned which = unsigned(use.index);
             if (which < 6) mixing::knob_fx_turn(studio, which, use.delta, job == Job::TurnKnobFine);
@@ -799,8 +806,11 @@ public:
             lights.step(t, studio.kind(t) == TrackKind::Empty ? move::colour::off : k.track_on(t) ? studio.colour_of(t).bright : studio.colour_of(t).dim);
         if (studio.kind() == TrackKind::Kit) {
             const auto& track = studio.current();
-            for (unsigned at = 0; at < pad_count; ++at)
-                lights.pad(physical_pad(uint8_t(at), pad_layout()), k.pad_on(studio.track(), at) ? move::colour::white : track.pads[at].used() ? studio.colour_of(studio.track()).dim : move::colour::off);
+            for (unsigned physical = 0; physical < pad_count; ++physical) { // the kit's pads of the bank in view
+                int at = studio.kit_pad_at(physical);
+                lights.pad(physical, at < 0 ? move::colour::off : k.pad_on(studio.track(), unsigned(at)) ? move::colour::white
+                                   : track.pads[size_t(at)].used() ? studio.colour_of(studio.track()).dim : move::colour::off);
+            }
         }
         lights.button(move::Button::Back, move::white_dim);
         lights.button(move::Button::Mute, k.bypass ? move::white_bright : move::white_dim);
@@ -1002,6 +1012,8 @@ private:
     void clear_kept(unsigned pad) {
         int kind = mixing::punch_on(mixing::punch_bank(studio), pad);
         if (kind < 0) return;
+        // Its punches not kept yet go too (this press's own among them): the next KEEP brings none of them back.
+        spans.erase(std::remove_if(spans.begin(), spans.end(), [kind](const melodee::PunchSpan& one) { return one.kind == uint8_t(kind); }), spans.end());
         unsigned t = studio.track(), p = studio.host().pattern_of(t) % melodee::pattern_count;
         auto& punches = studio.patterns().at[t][p].punches;
         auto before = punches.size();

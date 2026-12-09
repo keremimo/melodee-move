@@ -160,6 +160,22 @@ void Midi::read_section_of(const std::string& project_path) {
     }
 }
 
+void Midi::carry_section(const std::string& project_path, std::vector<uint8_t>& out) {
+    std::ifstream in(project_path, std::ios::binary);
+    std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (bytes.size() < 8 || !std::equal(project_magic, project_magic + 8, bytes.begin())) return;
+    for (size_t at = 8; at + 8 <= bytes.size();) {
+        uint32_t size = 0;
+        for (int k = 0; k < 4; ++k) size |= uint32_t(bytes[at + 4 + size_t(k)]) << (8 * k);
+        if (at + 8 + size > bytes.size()) break;
+        if (std::equal(section_tag, section_tag + 4, bytes.begin() + long(at))) {
+            out.insert(out.end(), bytes.begin() + long(at), bytes.begin() + long(at + 8 + size));
+            return;
+        }
+        at += 8 + size;
+    }
+}
+
 // ---------------------------------------------------------------- in (MIDI thread)
 
 void Midi::receive(Studio& studio, const move::ExternalMidi& m) {
@@ -290,6 +306,7 @@ void Midi::receive(Studio& studio, const move::ExternalMidi& m) {
             auto& track = project.tracks[t];
             if (!((tracks >> t) & 1) || (track.engine != EngineKind::Plugin && !track.sampled())) continue;
             track.bend = int8_t(std::clamp(value / 128, -64, 63));
+            studio.history.absorb(project, &track.bend, sizeof track.bend); // played, no step (an undo would bend it back)
             studio.send({Type::Bend, uint8_t(t), 0, 0, int16_t(value)});
         }
         return;
@@ -315,6 +332,7 @@ void Midi::receive(Studio& studio, const move::ExternalMidi& m) {
             auto& track = project.tracks[t];
             if (a == 1) { // the mod wheel
                 track.wheel = b;
+                studio.history.absorb(project, &track.wheel, sizeof track.wheel);
                 studio.send({Type::Wheel, uint8_t(t), 0, 0, int16_t(b * 1000 / 127)});
             } else if (a == 120 || a == 123) { // All Sound Off, All Notes Off
                 for (int k = 0; k < 128; ++k) if (held[t][size_t(k)]) note_in(studio, t, k, 0, false, ns, (echo >> t) & 1);
@@ -383,6 +401,7 @@ void Midi::echo_raw(Studio& studio, const uint8_t* bytes, unsigned size, uint16_
             if (slot >= 0) {
                 int id = mt::slot_value(slot);
                 track.params[size_t(id)] = int16_t(b);
+                studio.history.absorb(studio.project(), &track.params[size_t(id)], sizeof track.params[0]); // the device's own, as it plays
                 studio.send({Type::Param, uint8_t(t), 0, uint16_t(id), int16_t(b)});
                 echoed.fetch_add(1, std::memory_order_relaxed);
                 continue;
@@ -391,6 +410,7 @@ void Midi::echo_raw(Studio& studio, const uint8_t* bytes, unsigned size, uint16_
         if (type == 0xe0) {
             int value = int((a | b << 7) >> 7) - 64;
             track.params[mt::Bend] = int16_t(value);
+            studio.history.absorb(studio.project(), &track.params[mt::Bend], sizeof track.params[0]);
             studio.send({Type::Param, uint8_t(t), 0, uint16_t(mt::Bend), int16_t(value)});
             echoed.fetch_add(1, std::memory_order_relaxed);
             continue;

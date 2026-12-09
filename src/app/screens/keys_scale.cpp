@@ -137,7 +137,9 @@ private:
         switch (row) {
         case Row::Mode: {
             int mode = std::clamp(int(keys_mode(track)) + delta, 0, int(KeysMode::Count) - 1);
-            studio.set_keys(t, KeysMode(mode), keys_fourths(track) && mode == int(KeysMode::InKey));
+            // In-Key's ROWS kept only from In-Key itself: Chromatic is in 4ths too, but In-Key from it starts in its own rows.
+            bool fourths = keys_mode(track) == KeysMode::InKey && keys_fourths(track);
+            studio.set_keys(t, KeysMode(mode), fourths && mode == int(KeysMode::InKey));
             break;
         }
         case Row::Rows: studio.set_keys(t, KeysMode::InKey, delta > 0); break;

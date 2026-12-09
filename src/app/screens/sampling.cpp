@@ -44,6 +44,13 @@ void record_light(juce::Graphics& g) {
 }
 bool pulse_on() { return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count() / 300 % 2 == 0; }
 
+// A physical pad's kit pad, of the 128: the kit's bank in view (Plus and Minus), as on Play; -1 none (16
+// Pitches' right half). Another track's: its pad in the layout.
+int kit_pad(const Studio& studio, unsigned physical) {
+    if (studio.kind() == TrackKind::Kit) return studio.kit_pad_at(physical);
+    return int(logical_pad(uint8_t(physical), pad_layout()) % pad_count);
+}
+
 class SamplingScreen final : public Screen {
 public:
     using Screen::Screen;
@@ -67,15 +74,19 @@ public:
         auto& s = sampling();
         auto now = Clock::now();
         switch (job) {
-        case Job::RecordPad: { // the pad's number in the pad layout: the take's pads are kit pads
-            unsigned pad = logical_pad(uint8_t(use.index), pad_layout()) % pad_count;
+        case Job::RecordPad: { // the take's pads are kit pads, of the bank in view
+            int at = kit_pad(studio, unsigned(use.index));
+            if (at < 0) return true;
+            unsigned pad = unsigned(at);
             pressed_at[pad] = now;
             done_until = {};
             s.press_pad(pad);
             return true;
         }
         case Job::RecordPadUp: {
-            unsigned pad = logical_pad(uint8_t(use.index), pad_layout()) % pad_count;
+            int at = kit_pad(studio, unsigned(use.index));
+            if (at < 0) return true;
+            unsigned pad = unsigned(at);
             s.release_pad(pad, now - pressed_at[pad]);
             return true;
         }
@@ -101,7 +112,10 @@ public:
             if (page == 1) step_setting(use.index, use.delta, false);
             else if (use.index < int(input_rows().size())) { step_row(use.index, use.delta); rows_until = now + rows_linger; cursor = use.index; }
             return true;
-        case Job::Page: page = page ? 0 : 1; editing = false; return true;
+        case Job::Page: // Shift + the wheel: right the settings, left the input, as the Looper's (not a flip each detent)
+            if (use.delta) page = use.delta > 0 ? 1 : 0;
+            editing = false;
+            return true;
         case Job::Back:
             if (editing) { editing = false; return true; }
             if (page == 1) { page = 0; return true; }
@@ -133,12 +147,14 @@ public:
         } else {
             // Every pad can take a sample: the empty ones pink, the rest in the kit's colour (recorded over).
             const auto& parts = s.take_pads();
-            for (unsigned at = 0; at < pad_count; ++at) {
+            for (unsigned physical = 0; physical < pad_count; ++physical) {
+                int at = kit_pad(studio, physical); // the kit pad there, of the bank in view
+                if (at < 0) { lights.pad(physical, colour::off); continue; }
                 auto in_take = std::find(parts.begin(), parts.end(), uint8_t(at));
-                uint8_t shown = kit.pads[at].used() ? colour.dim : pink;
+                uint8_t shown = kit.pads[size_t(at)].used() ? colour.dim : pink;
                 if (in_take != parts.end()) shown = in_take + 1 == parts.end() && pulse ? colour::off : colour::red; // the one taking pulses
                 if (in_take != parts.end() && in_take + 1 == parts.end() && !s.taking()) shown = colour::red;
-                lights.pad(physical_pad(uint8_t(at), pad_layout()), shown); // kit pad `at`, where the pad layout puts it
+                lights.pad(physical, shown);
             }
         }
         steps_playhead(studio, lights);
@@ -350,7 +366,7 @@ private:
     bool editing = false;
     Clock::time_point rows_until {}, done_until {};
     std::string seen_take;
-    std::array<Clock::time_point, pad_count> pressed_at {};
+    std::array<Clock::time_point, melodee::sampler_pads> pressed_at {}; // by kit pad
     const uint8_t pink = move::nearest_colour({255, 120, 190});
 };
 
@@ -379,8 +395,10 @@ public:
         if (!s.recall_waiting && Clock::now() > shown_until) { studio.close(); return; }
         const auto& kit = studio.current();
         auto colour = studio.colour_of(studio.track());
-        for (unsigned at = 0; at < pad_count; ++at)
-            lights.pad(physical_pad(uint8_t(at), pad_layout()), int(at) == s.recall_pad ? move::colour::white : kit.pads[at].used() ? colour.dim : move::colour::off);
+        for (unsigned physical = 0; physical < pad_count; ++physical) { // the kit's pads of the bank in view
+            int at = kit_pad(studio, physical);
+            lights.pad(physical, at < 0 ? move::colour::off : at == s.recall_pad ? move::colour::white : kit.pads[size_t(at)].used() ? colour.dim : move::colour::off);
+        }
         lights.button(move::Button::Back, move::white_dim);
     }
     void draw(juce::Graphics& g) override {

@@ -188,15 +188,17 @@ Chop), Kerem decides with that map. `docs/ui/tracks.png` is the sheet
   grey. A step picks its track; an empty step opens the new-track sheet for
   it (shown as the button is let go).
 - **Copy held**, with a track button: a step, then another, copies the first
-  track onto the second: its sound, kit and patterns; the second keeps its
-  mix strip; a synth gets its own instance of the module. Onto a track that
+  track onto the second: its sound, kit and patterns, and its EQ, COMP and
+  width with them; the second keeps its mix (level, pan, sends, output); a
+  synth gets its own instance of the module. Onto a track that
   has something it asks first (`COPY` / from / `> to`): that step again says
   yes, Back or any other step no.
 - **Delete held**, with a track button: a step asks to delete that track
   (`DEL`), the step lit red; **the step again says yes** (the Move's Delete +
   pad, the pad again), with Delete and the track button still held or not;
-  Back or any other step no. The wheel's push says yes too. Its mix strip
-  stays, as Melodee's Delete.
+  Back or any other step no. The wheel's push says yes too. Its mix (level,
+  pan, sends, output) stays, as Melodee's Delete; its EQ, COMP and width
+  start again.
 - **The new-track sheet** (`NEW` / track / `TRK`): kit, synth (a Schwung
   module), keygroup, MIDI, audio; the jogwheel picks, push makes it. A kit
   goes on to Load, a synth to its modules. Push on an empty track's screen
@@ -563,11 +565,14 @@ draws the real screens into `DIR/sequencer/`.
 ![The sequencer screens](ui/sequencer.png)
 
 - **The steps** are a bar of the selected pattern (a page of sixteen; twelve
-  on a triplet Q), as on the Move: a tap puts the last pad's note on the
+  on a triplet Q; a shorter bar that sixteen do not hold whole, one bar a
+  page, as 3/4's twelve; one that fits, whole bars, as two of 4/4 at Q
+  1/8), as on the Move: a tap puts the last pad's note on the
   step (a kit: the steps are that pad's lane; a note track: the notes held,
   else the last), a tap again clears it. White with a note, the track's
   colour dim where empty, brighter under a long note, grey past the loop,
-  the playhead green. Left / Right the bar (Shift: sixteen bars); a step
+  the playhead green. Left / Right the page, the bar or bars it shows named
+  (Shift: sixteen bars); a step
   past the end makes the pattern longer (Melodee's spare steps).
 - **A step held** shows its card (`STEP` / step / bar): the note, its
   velocity large, its length and nudge in steps, Melodee's marks on it
@@ -698,7 +703,7 @@ it. `docs/ui/midi.png` is the sheet (`src/ui/mockups_midi.cpp`).
   and the ones saved (`Melodee/Sounds`, `.mlds`), starred ones marked `*`;
   each loads as the wheel turns, push or Back done. Shift held: SAVE SOUND,
   STAR or UNSTAR, SHOW (all, starred, recent).
-- **MIDI Config** (Setup, Shift + Step 2: its MIDI and MIDI SYNC rows push it; Back goes back to Setup): in
+- **MIDI Config** (Setup, Shift + Step 2: its MIDI row pushes it on the row it was left on, MIDI SYNC on SYNC IN; Back goes back to Setup): in
   and out channels, pad MIDI in, SCALE KEYS (on an In-Key track a
   keyboard's white keys play the scale, its black keys nothing), pad MIDI
   out, sync in and out (MIDI clock or MTC), Thru, program change, the Remote channel and CCs (PLAY CC and REC CC: a

@@ -97,7 +97,8 @@ private:
         case 7: seq.set_seq_tempo(delta > 0); break;
         default: break;
         }
-        studio.changed();
+        if (row == 1 || row == 4 || row == 7) return; // the pattern's or the project's, marked changed as they are set
+        studio.settings_changed(); // the workflow is Move.settings' (seq_*), written on its own (AUTOSAVE off too)
     }
 };
 
@@ -109,6 +110,7 @@ public:
         const auto& track = studio.current();
         style = track.arp ? 2u + std::min<unsigned>(track.arp_mode, 4u) : 1u; // the arp's mode, else Repeat
         rate = track.repeat_rate % melodee::arp_rates;
+        pressure = studio.extras().repeat_pressure[studio.track() % melodee::track_count] != 0; // the track's, kept with the project
         row = 1;
         if (!track.repeat && !track.arp) apply(true); // Shift + Step 11 turns it on (11.6)
     }
@@ -117,7 +119,11 @@ public:
         case Job::ListTurn: case Job::ListTurnFine:
             if (row == 0) style = unsigned(std::clamp(int(style) + (use.delta > 0 ? 1 : -1), 0, studio.sequencer().kit() ? 1 : 6));
             else if (row == 1) rate = unsigned(std::clamp(int(rate) + (use.delta > 0 ? 1 : -1), 0, int(melodee::arp_rates) - 1));
-            else if (row == 2) pressure = use.delta > 0;
+            else if (row == 2) {
+                pressure = use.delta > 0;
+                studio.extras().repeat_pressure[studio.track() % melodee::track_count] = pressure ? 1 : 0;
+                studio.changed();
+            }
             apply(true);
             return true;
         case Job::ListPush: row = (row + 1) % 3; return true;
