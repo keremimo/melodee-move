@@ -1498,6 +1498,16 @@ void Studio::close() {
     left->leave();
 }
 
+void Studio::drop(const std::string& id) {
+    for (size_t at = stack.size(); at-- > 1;) // never the Play screen at the bottom
+        if (stack[at]->id() == id) {
+            auto* left = stack[at];
+            stack.erase(stack.begin() + std::ptrdiff_t(at));
+            left->leave();
+            return;
+        }
+}
+
 // ---------------------------------------------------------------- service thread
 
 std::string Studio::settings_text() const {

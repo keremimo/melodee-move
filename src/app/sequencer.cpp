@@ -500,7 +500,7 @@ bool Sequencer::job(Job job, const bindings::Use& use) {
     // The sequencer's screens.
     case Job::LoopMode: studio.open("loop"); return true;
     case Job::ToggleSession: studio.open("session"); return true;
-    case Job::PeekSession: studio.open("session"); peek_session = true; return true;
+    case Job::PeekSession: studio.push("session"); peek_session = true; return true; // over what was there: let go, back to it
     case Job::Fill: if (studio.playing()) fill(true); return true;
     default: return false;
     }
@@ -1094,9 +1094,9 @@ void Sequencer::input(const move::SurfaceEvent& event) {
             if (!in.pressed) copy_from = copy_to = -1;
         }
         if (button == move::Button::Loop && !in.pressed) fill(false);
-        if (button == move::Button::Menu && !in.pressed && studio.top() && studio.top()->id() == "session" && peek_session) {
+        if (button == move::Button::Menu && !in.pressed && peek_session) { // the peek over, whatever came between
             peek_session = false;
-            studio.close();
+            studio.drop("session"); // on top or under a menu opened meanwhile (Tempo, PRINT): gone, back to before
         }
         return;
     }

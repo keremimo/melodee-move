@@ -408,6 +408,7 @@ public:
     void open(const std::string& id);
     void push(const std::string& id); // over the one on top (a sheet of it), which stays as it is
     void close();
+    void drop(const std::string& id); // `id` out of the screens, wherever it is (the top one of it): a peek let go under a menu
     void home(); // back to the track's Play screen
     std::string mode() const; // the mode the screens are over ("looper", ...); empty on Play
     std::vector<std::unique_ptr<Screen>> screens; // every registered screen, made once
