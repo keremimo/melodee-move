@@ -50,6 +50,7 @@ public:
         // The track item's mix and the effects (device_fx.h): the knobs, the
         // push and Shift + push are theirs there.
         auto effects = fx.track_items();
+        if (int at = studio.top() == this ? fx.take_options_move(effects) : -1; at >= 0) focus = 2 + at; // FX options' MOVE: it follows
         focus = std::min(focus, 1 + int(effects.size()));
         if (focus >= 2 && fx.job(effects[size_t(focus - 2)], job, use)) { focus += fx.take_moved(); return true; }
         if (focus == 0 && fx.mix_job(studio.track(), job, use)) return true;
@@ -65,8 +66,11 @@ public:
             if (int kit = studio.kit_pad_at(unsigned(use.index)); kit >= 0) mixing::solo_pad(studio, studio.track(), unsigned(kit));
             return true;
         case Job::TurnKnob: turn(unsigned(use.index), use.delta, false); return true;
-        case Job::TurnKnobFine: turn(unsigned(use.index), use.delta, true); return true;
-        case Job::SecondParameter: fine = use.index; return true;
+        case Job::TurnKnobFine:
+            if (use.index == 0 && focus == 1) fine = 0; // TUNE turned finely: its cents shown, as Shift + its touch shows them
+            turn(unsigned(use.index), use.delta, true);
+            return true;
+        case Job::SecondParameter: if (focus == 1) fine = use.index; return true; // the pad's own close-ups; the mix's and effects' have none
         case Job::PadLevel: turn(1, use.delta, false); return true;
         case Job::Focus: focus = std::clamp(focus + (use.delta > 0 ? 1 : -1), 0, 1 + int(effects.size())); return true;
         case Job::OpenBrowser: // KIT or the pad: Load, its kits (MPC programs), banks and samples, until the track types' sheet
@@ -124,11 +128,15 @@ public:
     }
 
     void draw(juce::Graphics& g) override {
-        if (fine >= 0 && draw_fine(g)) return;
+        if (focus == 1 && fine >= 0 && draw_fine(g)) return;
         bool pitches = studio.pitches();
-        if (copy_down) { draw_copy(g); return; }
+        if (copy_down && (focus == 1 || copy_from >= 0)) { draw_copy(g); return; } // a pad's copy; Copy + the wheel walks to a slot
         auto effects = fx.track_items();
-        if (studio.desk.show_effects) { focus = 2; studio.desk.show_effects = false; } // from the Mixer's push
+        if (studio.desk.show_effects) { // from the Mixer's push: the track's effects, after the last pad's own
+            focus = 2 + int(std::count_if(effects.begin(), effects.end(), [](const DeviceFx::Item& item) { return item.pad; }));
+            studio.desk.show_effects = false;
+        }
+        if (int at = fx.take_options_move(effects); at >= 0) focus = 2 + at; // FX options' MOVE: the focus follows the effect
         focus = std::min(focus, 1 + int(effects.size()));
         ui::rail(g, pitches ? "PTCH" : "KIT", track_number(studio),
                  focus == 0 ? fx.mix_bottom() : focus >= 2 ? fx.rail_bottom(effects[size_t(focus - 2)]) : pad_label(studio.pad()));
@@ -174,7 +182,10 @@ public:
         const PadSound& sound = studio.current().pads[studio.pad()];
         char text[24];
         switch (which) {
-        case 0: std::snprintf(text, sizeof text, "%+d ST", sound.pitch); return {"TUNE", text, (sound.pitch + 36) / 72.0f};
+        case 0:
+            if (fine == 0) { std::snprintf(text, sizeof text, "%+d CT", sound.fine); return {"FINE TUNE", text, (sound.fine + 50) / 100.0f}; }
+            std::snprintf(text, sizeof text, "%+d ST", sound.pitch);
+            return {"TUNE", text, (sound.pitch + 36) / 72.0f};
         case 1: std::snprintf(text, sizeof text, "%d", sound.level); return {"LEVEL", text, sound.level / 127.0f};
         case 2:
             if (sound.pan == 0) std::snprintf(text, sizeof text, "C");

@@ -3,6 +3,7 @@
 #include "melodee/model/limits.h"
 #include "melodee/model/pad_params.h"
 #include <cmath>
+#include <utility>
 
 namespace app::screens {
 namespace {
@@ -31,6 +32,14 @@ std::vector<DeviceFx::Item> DeviceFx::track_items() const {
     }
     for (const auto& item : chain_items(t)) out.push_back(item);
     return out;
+}
+
+int DeviceFx::take_options_move(const std::vector<Item>& items) {
+    auto& desk = studio.desk;
+    if (!std::exchange(desk.moved, false)) return -1;
+    for (size_t at = 0; at < items.size(); ++at)
+        if (!items[at].plus && items[at].chain == desk.chain && items[at].slot == desk.slot) return int(at);
+    return -1; // another chain's: nothing here to follow
 }
 
 std::vector<DeviceFx::Item> DeviceFx::chain_items(unsigned chain) const {

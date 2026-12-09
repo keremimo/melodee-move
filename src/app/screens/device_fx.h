@@ -54,6 +54,9 @@ public:
     // How far the effect in focus moved along its chain (Shift + the wheel on
     // a Schwung effect) since last asked: the screen's focus follows it.
     int take_moved() { int way = moved; moved = 0; return way; }
+    // FX options' MOVE LEFT / RIGHT (Desk::moved), taken once: where the moved
+    // effect is now among `items`; -1 if none moved, or it is not among them.
+    int take_options_move(const std::vector<Item>& items);
 
 private:
     Studio& studio;

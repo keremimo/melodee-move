@@ -47,6 +47,7 @@ public:
         auto* track = studio.module_track();
         if (!track) return false;
         auto effects = fx.track_items();
+        if (int at = studio.top() == this ? fx.take_options_move(effects) : -1; at >= 0) focus = item_effects + at; // FX options' MOVE: it follows
         focus = std::clamp(focus, 0, item_effects + int(effects.size()) - 1);
         if (note_shown < 0) {
             if (focus >= item_effects && fx.job(effects[size_t(focus - item_effects)], job, use)) { focus += fx.take_moved(); return true; }
@@ -118,6 +119,7 @@ public:
             note_shown = -1;
             studio.desk.show_effects = false;
         }
+        if (int at = fx.take_options_move(effects); at >= 0) focus = item_effects + at; // FX options' MOVE: the focus follows the effect
         focus = std::clamp(focus, 0, item_effects + int(effects.size()) - 1);
         std::string abbrev = track && track->module ? upper(track->module->info().abbrev).substr(0, 4) : "SYN";
         if (const NotePage* page = note_page(); page && note_shown >= 0) { // ARP or CHORD, whole

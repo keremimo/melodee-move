@@ -196,6 +196,7 @@ public:
                 if (to < 0 || unsigned(to) >= mixing::used(studio, desk.chain)) { studio.say("NO FURTHER"); return true; }
                 mixing::move_effect(studio, desk.chain, desk.slot, way);
                 desk.slot = unsigned(to);
+                desk.moved = true;
                 studio.say(way < 0 ? "MOVED LEFT" : "MOVED RIGHT");
                 break;
             }
@@ -298,7 +299,11 @@ public:
                 return true;
             }
             if (half == subs_bank && page < SendA) { studio.desk.chain = melodee::sub_chain(unsigned(sub)); studio.push("chain"); return true; }
-            if (page < SendA) { studio.desk.show_effects = true; studio.home(); return true; } // the track's Device View, on its effects
+            if (page < SendA) { // the track's Device View, on its effects (a kit's or a synth's: the others' have none)
+                studio.desk.show_effects = studio.kind() == TrackKind::Kit || studio.kind() == TrackKind::Synth;
+                studio.home();
+                return true;
+            }
             studio.desk.chain = page == Main ? mixing::master : mixing::bus(unsigned(page - SendA));
             studio.push("chain");
             return true;
@@ -577,6 +582,7 @@ public:
 
     bool job(Job job, const bindings::Use& use) override {
         auto all = items();
+        if (studio.top() == this) follow_move();
         focus = std::min(focus, int(all.size()) - 1);
         const Entry& at = all[size_t(focus)];
         if (at.kind == Entry::Effect && fx.job(at.item, job, use)) { focus += fx.take_moved(); return true; }
@@ -597,6 +603,7 @@ public:
 
     void draw(juce::Graphics& g) override {
         auto all = items();
+        follow_move();
         focus = std::min(focus, int(all.size()) - 1);
         const Entry& at = all[size_t(focus)];
         unsigned chain = studio.desk.chain;
@@ -674,6 +681,11 @@ private:
     DeviceFx fx {studio};
     std::vector<float> history;
 
+    // FX options' MOVE LEFT / RIGHT: the focus onto the moved effect (after the head).
+    void follow_move() {
+        unsigned chain = studio.desk.chain;
+        if (int at = fx.take_options_move(fx.chain_items(chain)); at >= 0) focus = (chain != mixing::master ? 1 : 0) + at;
+    }
     std::vector<Entry> items() {
         std::vector<Entry> out;
         unsigned chain = studio.desk.chain;

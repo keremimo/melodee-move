@@ -73,7 +73,7 @@ private:
         return target.layer > 0 && target.track == int(studio.track()) && target.pad == int(studio.pad()) ? target.layer : 0;
     }
     std::vector<Row> rows() const {
-        if (layer_in_hand()) return {Row::Reverse, Row::Normalize, Row::Save, Row::RemoveLayer};
+        if (layer_in_hand()) return {Row::Normalize, Row::Save, Row::RemoveLayer}; // REVERSE is the pad's: every layer at once
         return {Row::Chop, Row::Reverse, Row::Trim, Row::Normalize, Row::Save};
     }
 

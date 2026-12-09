@@ -122,11 +122,15 @@ public:
             if (manual_next >= 0 && int(n) == manual_next) shown = pulse ? colour::red : colour::off; // it cuts next
             lights.pad(physical_pad(uint8_t(at), pad_layout()), shown); // slice pad `at`, where the pad layout puts it
         }
-        // The sample in 16 parts, lit where a cut falls.
+        // The sample in 16 parts, lit where a cut falls: its START to END, the parts a step plays (play_part()).
+        const auto& sound = studio.project().tracks[track].pads[pad];
+        uint32_t from = std::min(sound.start, frames - 1), to = sound.end > from ? std::min(sound.end, frames) : frames;
+        auto part = [&](uint32_t at) { return at < from || at >= to ? -1 : int(uint64_t(at - from) * step_count / (to - from)); };
+        int chosen = selected < slices.count ? part(slices.start[selected]) : -1;
         for (unsigned step = 0; step < step_count; ++step) {
             bool cut = false;
-            for (unsigned n = 0; n < slices.count; ++n) cut |= slices.start[n] * step_count / frames == step;
-            lights.step(step, cut ? (selected < slices.count && slices.start[selected] * step_count / frames == step ? colour::white : colour::orange) : colour::off);
+            for (unsigned n = 0; n < slices.count; ++n) cut |= part(slices.start[n]) == int(step);
+            lights.step(step, cut ? (chosen == int(step) ? colour::white : colour::orange) : colour::off);
         }
         bool banks = last_bank() > 0; // Plus and Minus bright where they lead to another bank, as docs/ui/sampling.png draws it
         lights.button(Button::Left, white_dim);
@@ -215,12 +219,12 @@ public:
                 chosen.push_back(sound.slice);
         else for (unsigned n = 0; n < slices.count; ++n) chosen.push_back(n);
         auto play = how == 3 ? SlicePlay::Poly : SlicePlay(std::clamp(how, 0, 2));
-        unsigned placed = 0, first = pad_count;
+        unsigned placed = 0, first = melodee::sampler_pads;
         std::vector<std::pair<unsigned, PadSound>> made;
         std::vector<int> note(chosen.size(), -1); // the note each placed one plays
-        for (unsigned at = 0; at < pad_count && placed < chosen.size(); ++at) {
+        for (unsigned at = 0; at < melodee::sampler_pads && placed < chosen.size(); ++at) { // the kit's 128, bank by bank
             if (kit.pads[at].used()) continue;
-            if (first == pad_count) first = at;
+            if (first == melodee::sampler_pads) first = at;
             note[placed] = int(melodee::sampler_first_note + at);
             made.emplace_back(at, melodee::slice_pad(parent, slices, chosen[placed++], frames, play, group));
         }
@@ -250,6 +254,7 @@ public:
             }
         }
         studio.home(); // Chop left: the pads sound as the kit has them now
+        if (studio.move_pad_of(first) < 0) studio.set_pad_bank(int(first / 16)); // the first one in view
         studio.select_pad(first);
         studio.changed();
         studio.say(said);
@@ -262,7 +267,7 @@ public:
     }
     unsigned first_empty() const {
         unsigned first = 0;
-        while (first < pad_count && studio.project().tracks[track].pads[first].used()) ++first;
+        while (first < melodee::sampler_pads && studio.project().tracks[track].pads[first].used()) ++first;
         return first;
     }
     unsigned selected_slice() const { return selected; }
@@ -638,7 +643,7 @@ public:
             if (how == to_pads_pattern) { pattern = !pattern; return true; } // PATTERN flips; the pick above it stays
             chop().to_pads(how, pattern);
             return true;
-        case Job::Back: studio.close(); return true;
+        case Job::Back: case Job::LeaveChop: studio.close(); return true; // Back reads as Chop's (bindings' under()): back to it
         case Job::PlaySlice: case Job::TurnKnob: case Job::TurnKnobFine: return true; // the slices sound; nothing changes
         default: return false;
         }
@@ -651,7 +656,7 @@ public:
         ui::list(g, ui::content(11, 36),
                  {to_pads_names[0], to_pads_names[1], to_pads_names[2], to_pads_names[3], pattern ? "PATTERN ON" : "PATTERN OFF"}, how, 1);
         unsigned first = chop().first_empty();
-        ui::detail(g, how == to_pads_pattern ? (pattern ? "NOTES TOO" : "PADS ONLY") : first < pad_count ? "FROM " + pad_label(first) : "NO EMPTY PADS",
+        ui::detail(g, how == to_pads_pattern ? (pattern ? "NOTES TOO" : "PADS ONLY") : first < melodee::sampler_pads ? "FROM " + pad_label(first) : "NO EMPTY PADS",
                    how == to_pads_pattern ? "FLIP" : "PUSH");
     }
     std::string status() const override { return " to_pads=" + std::to_string(how) + " to_pads_pattern=" + std::to_string(int(pattern)); }
@@ -683,6 +688,9 @@ public:
             return true;
         case Job::Back: studio.close(); return true;
         case Job::PlayPad: case Job::TurnKnob: case Job::TurnKnobFine: return true;
+        // Chop's steps and pads are lit here: nothing reaches the pattern or the banks under it.
+        case Job::ToggleStep: case Job::ClearStep: case Job::StepLengthTo: case Job::PadBank: case Job::ScaleStep: case Job::PitchesOctave:
+            return true;
         default: return false;
         }
     }

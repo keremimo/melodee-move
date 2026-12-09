@@ -242,14 +242,17 @@ public:
         case Job::TurnKnob: turn(unsigned(use.index), use.delta, false); return true;
         case Job::TurnKnobFine: turn(unsigned(use.index), use.delta, true); return true;
         case Job::SecondParameter: fine = use.index; return true;
-        case Job::OpenBrowser: // on LAYERS, the sample of the layer in hand
+        case Job::Focus: return true; // the Device View's items are Play's; Shift + the wheel walks the pages
+        // Over this page (Back comes back to it): on LAYERS the layer in hand's sample, else the pad's.
+        case Job::OpenBrowser:
             if (page == Layers && layer > 0) {
                 if (!studio.current().pads[studio.pad()].used()) { studio.say("EMPTY PAD"); return true; }
                 studio.layer_target = {int(studio.track()), int(studio.pad()), layer};
-                studio.push("load-samples");
-                return true;
+            } else {
+                studio.layer_target = {};
             }
-            return false; // the Play screen's: the pad's sample
+            studio.push("load-samples");
+            return true;
         case Job::SampleOptions:
             if (page == Layers && layer > 0) {
                 studio.layer_target = {int(studio.track()), int(studio.pad()), layer};
@@ -257,7 +260,10 @@ public:
                 else studio.say("LAYER EMPTY");
                 return true;
             }
-            return false;
+            studio.layer_target = {};
+            if (studio.sample_of_pad()) studio.push("sample-options");
+            else studio.say("EMPTY PAD");
+            return true;
         default: return false; // the pads, Plus and Minus, Copy and Delete: the Play screen's
         }
     }

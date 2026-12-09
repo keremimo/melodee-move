@@ -165,6 +165,7 @@ struct Desk {
     bool clipped = false;
     unsigned chain = 0, slot = 0; // the effect the browser and its options are for (the screens')
     bool show_effects = false;    // the Mixer's push: the track's Play screen opens on its effects
+    bool moved = false;           // FX options' MOVE LEFT / RIGHT: the effect is now at chain / slot, the focus follows it (DeviceFx::take_options_move)
     Performance perform;
 };
 
