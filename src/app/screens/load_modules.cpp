@@ -29,7 +29,8 @@ public:
                 const auto& choice = studio.catalog[size_t(cursor)];
                 auto* track = studio.module_track();
                 if (choice.api != 2) studio.say("OLDER API: NOT YET");
-                else if (track && track->module && track->module->info().id != choice.id) {
+                else if (track && track->module && track->module->info().id == choice.id) studio.close(); // the one it has (*): back to it, its sound kept
+                else if (track && track->module) {
                     // Replacing a module asks first (Melodee's); one undo brings the old one back, as it was.
                     Studio::Question q;
                     q.rail_top = "SYN";

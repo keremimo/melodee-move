@@ -23,6 +23,7 @@ public:
     using Screen::Screen;
 
     void enter() override { cursor = 0; editing = false; }
+    void leave() override { if (editing) cancel(studio.options_track % melodee::track_count); } // gone mid-turn: as it was
     bindings::Screen screen_kind() const override { return bindings::Screen::List; }
 
     bool job(bindings::Job job, const bindings::Use& use) override {
@@ -40,14 +41,17 @@ public:
             return true;
         case Job::ListPush: {
             auto row = rows()[size_t(cursor)];
-            if (row == "COLOUR") {
-                if (editing) { editing = false; studio.name_step("COLOUR T" + std::to_string(t + 1), int(t)); studio.changed(); }
-                else { editing = true; was = studio.project().tracks[t].colour; }
-                return true;
-            }
-            if (row == "MIDI IN" || row == "MIDI OUT") {
-                if (editing) { editing = false; studio.name_step(row + " T" + std::to_string(t + 1), int(t)); studio.changed(); }
-                else { editing = true; was_channel = channel(t, row); }
+            if (row == "COLOUR" || row == "MIDI IN" || row == "MIDI OUT") {
+                if (editing) { // kept: the turns one step
+                    editing = false;
+                    studio.changed();
+                    studio.release_step();
+                } else {
+                    editing = true;
+                    was = studio.project().tracks[t].colour;
+                    if (row != "COLOUR") was_channel = channel(t, row);
+                    studio.hold_step(row + " T" + std::to_string(t + 1), int(t));
+                }
                 return true;
             }
             if (row == "NAME") {
@@ -65,9 +69,8 @@ public:
             return true;
         }
         case Job::Back:
-            if (editing && rows()[size_t(cursor)] != "COLOUR") { set_channel(t, rows()[size_t(cursor)], was_channel); editing = false; return true; }
-            if (editing) { studio.project().tracks[t].colour = was; editing = false; return true; }
-            studio.close();
+            if (editing) cancel(t);
+            else studio.close();
             return true;
         default: return false;
         }
@@ -84,7 +87,7 @@ public:
         for (const auto& row : rows()) {
             sys::SetupRow drawn;
             drawn.name = row;
-            if (row == "COLOUR") { drawn.value = colour_names[colour_index(t)]; drawn.editing = editing; }
+            if (row == "COLOUR") { drawn.value = colour_names[colour_index(t)]; drawn.editing = editing && rows()[size_t(cursor)] == row; }
             if (row == "NAME") { drawn.value = upper(studio.project().tracks[t].name).substr(0, 7); drawn.door = false; }
             if (row == "MIDI IN" || row == "MIDI OUT") {
                 int value = channel(t, row);
@@ -119,6 +122,15 @@ private:
     int was_channel = 0;
 
     std::vector<std::string> rows() const { return {"COLOUR", "NAME", "MIDI IN", "MIDI OUT"}; }
+
+    // Back while turning: the value as it was, and no step.
+    void cancel(unsigned t) {
+        auto row = rows()[size_t(cursor)];
+        if (row == "COLOUR") studio.project().tracks[t].colour = was;
+        else set_channel(t, row, was_channel);
+        editing = false;
+        studio.release_step();
+    }
 
     // MIDI IN and MIDI OUT (move-midi): 0 AUTO, else the channel.
     bool midi_track(unsigned t) const { return studio.project().tracks[t].engine == melodee::EngineKind::Midi; }

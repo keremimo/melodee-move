@@ -215,10 +215,24 @@ public:
     using Screen::Screen;
     void take(std::vector<int> held) { keys = std::move(held); }
     void enter() override {
-        // The pads turn to the progression (a new one: Mine N as it is saved).
-        auto& track = studio.current();
-        studio.set_keys(studio.track(), KeysMode::Prog, false);
-        (void)track;
+        // The pads turn to the progression (a new one: Mine N as it is saved);
+        // left with nothing stored they turn back, as they were, and the whole
+        // visit is one undo step or none.
+        chord_track = studio.track();
+        const auto& track = studio.current();
+        was_mode = keys_mode(track);
+        was_fourths = keys_fourths(track);
+        was_bank = track.bank;
+        stored = false;
+        studio.hold_step("STORE CHORD", int(chord_track));
+        studio.set_keys(chord_track, KeysMode::Prog, false);
+    }
+    void leave() override {
+        if (!stored) { // its own track's, whichever is picked now
+            studio.project().tracks[chord_track].bank = was_bank;
+            studio.set_keys(chord_track, was_mode, was_fourths);
+        }
+        studio.release_step();
     }
     bindings::Screen screen_kind() const override { return bindings::Screen::List; }
     bool job(bindings::Job job, const bindings::Use& use) override {
@@ -227,8 +241,9 @@ public:
         case Job::PlayNote: {
             auto& track = studio.current();
             unsigned index = 16 * track.bank + logical_pad(uint8_t(use.index), pad_layout());
-            if (auto failed = studio.store_chord(studio.track(), index, keys); !failed.empty()) studio.say(failed);
-            else studio.say("STORED ON " + std::to_string(index + 1));
+            auto failed = studio.store_chord(studio.track(), index, keys);
+            studio.say(failed.empty() ? "STORED ON " + std::to_string(index + 1) : failed);
+            stored = failed.empty() || failed == "NOT SAVED"; // in the progression, on the pads (not saved: the project's still)
             studio.close();
             return true;
         }
@@ -259,6 +274,10 @@ public:
 
 private:
     std::vector<int> keys;
+    unsigned chord_track = 0;
+    KeysMode was_mode = KeysMode::InKey;
+    bool was_fourths = false, stored = false;
+    uint8_t was_bank = 0;
 };
 
 bool KeysScale::job(bindings::Job job, const bindings::Use& use) {

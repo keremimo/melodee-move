@@ -39,7 +39,8 @@ bool no_step(bindings::Job job) {
     using bindings::Job;
     switch (job) {
     case Job::PlayPad: case Job::PlayNote: case Job::PlayPitch: case Job::Aftertouch: case Job::SelectPadQuietly: case Job::PlaySlice:
-    case Job::MuteSelected: case Job::MuteTrack: case Job::SoloTrack: case Job::MutePad: case Job::Octave: case Job::PadBank:
+    case Job::MuteSelected: case Job::MuteTrack: case Job::SoloTrack: case Job::MuteStep: case Job::SoloStep: case Job::MutePad:
+    case Job::Octave: case Job::PadBank:
     case Job::PitchesOctave: case Job::ScaleStep: case Job::TrackBank: case Job::LaunchPattern: case Job::SelectBar: case Job::Bar:
     case Job::Bar16: case Job::PatternPage: case Job::PlayStop: case Job::Restart: case Job::SelectTrack: case Job::PickTrack:
     case Job::Focus: case Job::Page: case Job::PreviewProject: case Job::SelectProject:
