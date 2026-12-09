@@ -44,7 +44,8 @@ public:
             if (auto why = exports.start(Kind(row)); !why.empty()) { studio.say(why); return true; }
             started = true;
             return true;
-        case Job::Back: case Job::SongExport:
+        // Sampling (lit for it) as on the Song: the List under-reads it as Sampling Mode's.
+        case Job::Back: case Job::SongExport: case Job::SamplingMode: case Job::AudioRecall:
             if (exports.busy()) { exports.cancel(); return true; }
             exports.seen();
             studio.close();

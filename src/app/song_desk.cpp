@@ -194,10 +194,14 @@ bool SongDesk::erase(int index) {
 bool SongDesk::copy_to(int index, unsigned track, unsigned bar) {
     auto& s = song();
     if (index < 0 || index >= int(s.count)) return false;
-    Clip copy = s.clips[size_t(index)];
+    return copy_to(s.clips[size_t(index)], track, bar);
+}
+
+bool SongDesk::copy_to(Clip copy, unsigned track, unsigned bar) {
+    uint8_t from = copy.track;
     copy.track = uint8_t(track % melodee::track_count);
     copy.bar = uint16_t(bar);
-    if (copy.track != s.clips[size_t(index)].track && studio.patterns().at[copy.track][copy.pattern].empty())
+    if (copy.track != from && studio.patterns().at[copy.track][copy.pattern].empty())
         studio.say("EMPTY THERE: " + pattern_name(copy.pattern));
     return place(copy);
 }

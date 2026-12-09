@@ -18,6 +18,7 @@
 // plays the song from the cursor, Rec writes launches into it, Sampling
 // opens EXPORT (song_export.cpp). The model's jobs are SongDesk's.
 #include "app/screens/common.h"
+#include <optional>
 #include "app/exports.h"
 #include "app/song_desk.h"
 #include "ui/song_view.h"
@@ -45,10 +46,10 @@ public:
     using Screen::Screen;
     bindings::Screen screen_kind() const override { return bindings::Screen::Song; }
 
-    void enter() override { copy_from = -1; zoom_turned = 0; }
+    void enter() override { copied.reset(); zoom_turned = 0; }
 
     void input(const move::Input& input) override {
-        if (input.kind == move::Input::Kind::Button && input.index == unsigned(move::Button::Copy) && !input.pressed) copy_from = -1;
+        if (input.kind == move::Input::Kind::Button && input.index == unsigned(move::Button::Copy) && !input.pressed) copied.reset();
     }
 
     bool job(Job job, const bindings::Use& use) override {
@@ -64,8 +65,9 @@ public:
                 if (at_track != track) pick(at_track);
                 desk.cursor = bar;
             } else if (job == Job::SongCopyClip) {
-                if (copy_from < 0) copy_from = clip; // the clip to copy, then where it goes
-                else desk.copy_to(copy_from, at_track, bar);
+                // The clip to copy, then where it goes: kept as it was, a paste moving the others' places.
+                if (!copied) { if (clip >= 0) copied = desk.song().clips[size_t(clip)]; }
+                else desk.copy_to(*copied, at_track, bar);
             } else if (job == Job::SongDeleteClip) {
                 desk.erase(clip);
             } else {
@@ -239,7 +241,7 @@ public:
     }
 
 private:
-    int copy_from = -1;   // Copy held: the clip pressed first
+    std::optional<melodee::Clip> copied; // Copy held: the clip pressed first
     int zoom_turned = 0;  // detents toward the next zoom
     unsigned pads_first() const { return studio.song_desk().cursor / 8 * 8; }
     // The lane of a pad where it lies: the top row the bank's first track, beside its track button.

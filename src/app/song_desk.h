@@ -64,6 +64,7 @@ public:
     bool toggle_mute(int index);
     bool erase(int index);
     bool copy_to(int index, unsigned track, unsigned bar); // a copy of the clip there
+    bool copy_to(melodee::Clip copy, unsigned track, unsigned bar); // of a clip as it was taken (Copy held: pastes move others)
     bool set_pattern(int index, int pattern);          // the clip's pattern (knob 1)
     bool set_bars(int index, int bars);                // the clip's length (knob 2), 1..128
     bool marker(unsigned bar);                         // a marker, or on one its next name (past the last: gone)
