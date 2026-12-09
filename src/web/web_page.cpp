@@ -306,11 +306,35 @@ Reply WebPage::send_file(const Request& request) {
     return reply;
 }
 
+namespace {
+// What the Move's app keeps in its home for itself (Studio's settings and Sampling's lists, the usage logs, the
+// caches, the control socket, an upload on its way): the page neither deletes, renames, writes nor makes it.
+// `target` is the path as named, its last part not followed (a link is a name of its own).
+bool kept_by_app(const std::string& home, const fs::path& target) {
+    const std::string name = target.filename().string();
+    if (name.rfind(".melodee-", 0) == 0) return true; // .melodee-move.sock, .melodee-upload-N.part: anywhere
+    std::error_code error;
+    const fs::path root = fs::weakly_canonical(home, error);
+    const fs::path inside = fs::weakly_canonical(target.parent_path(), error) / name;
+    if (error) return false;
+    const fs::path rel = inside.lexically_relative(root);
+    if (rel.empty() || *rel.begin() == "..") return false;
+    static const char* const kept[] = {"Move.settings", "Move.settings.writing", "Starred.txt", "Starred.txt.writing",
+                                       "Recent.txt", "Recent.txt.writing", "Usage", "Cache"};
+    const std::string top = rel.begin()->string();
+    for (const char* own : kept)
+        if (top == own) return true;
+    return false;
+}
+constexpr const char* kept_message = "The Move's app keeps this one for itself";
+} // namespace
+
 Reply WebPage::upload(const Request& request, const Body& body) {
     std::string folder;
     if (!place(query_of(request, "path"), folder)) return error_reply(404, "Not in Melodee's folder");
     auto name = melodee::web::safe_name(query_of(request, "name"), "");
     if (name.empty()) return error_reply(400, "Not a name the Move takes");
+    if (kept_by_app(options.home, fs::path(folder) / name)) return error_reply(403, kept_message); // Move.settings, Starred.txt, or in Cache, in Usage
     if (request.length > upload_limit) return error_reply(413, "Too big (4 GB at most)");
     std::error_code error;
     if (query_of(request, "path").empty() && !fs::exists(folder, error)) { // the first file: Melodee's folder is made now
@@ -338,6 +362,7 @@ Reply WebPage::make_folder(const Request& request) {
     if (name.empty()) return error_reply(400, "Not a name the Move takes");
     std::error_code error;
     const fs::path made = fs::path(folder) / name;
+    if (kept_by_app(options.home, made)) return error_reply(403, kept_message);
     if (fs::exists(made, error)) return error_reply(409, "Already there");
     bool home_made = !fs::exists(folder, error) && query_of(request, "path").empty() && fs::create_directories(folder, error);
     if (home_made) adopt(folder);
@@ -373,8 +398,10 @@ Reply WebPage::rename(const Request& request) {
     if (to_name.empty()) return error_reply(400, "Not a name the Move takes");
     std::error_code error;
     if (!fs::exists(fs::symlink_status(from, error))) return error_reply(404, "Not found");
+    if (kept_by_app(options.home, from)) return error_reply(403, kept_message);
     if (holds_open(options.home, from)) return error_reply(409, "Open on the Move: open another there first");
     const fs::path to = fs::path(from).parent_path() / to_name; // in the same folder: a name, not a move
+    if (kept_by_app(options.home, to)) return error_reply(403, kept_message); // nor a name the app reads as its own
     if (fs::exists(fs::symlink_status(to, error))) return error_reply(409, "Already there");
     fs::rename(from, to, error);
     if (error) return error_reply(500, "Could not rename it");
@@ -389,6 +416,7 @@ Reply WebPage::remove(const Request& request) {
     if (rel.empty() || !place(rel, target)) return error_reply(403, "This one stays"); // Melodee's folder itself stays
     std::error_code error;
     if (!fs::exists(fs::symlink_status(target, error))) return error_reply(404, "Not found");
+    if (kept_by_app(options.home, target)) return error_reply(403, kept_message);
     if (holds_open(options.home, target)) return error_reply(409, "Open on the Move: open another there first");
     fs::remove_all(target, error);
     if (error) return error_reply(500, "Could not delete it");

@@ -286,6 +286,47 @@ void test_page(const fs::path& scratch) {
     CHECK(page.handle(request("POST", "/api/delete", {{"path", "Samples"}}), none).status == 200 && !fs::exists(home / "Samples"));
     CHECK(page.handle(request("POST", "/api/delete", {{"path", ""}}), none).status == 403 && fs::exists(home));
     CHECK(fs::exists(scratch / "secret.txt"));
+
+    // What the Move's app keeps in the home for itself: no endpoint deletes, renames, writes or makes it.
+    std::ofstream(home / "Move.settings") << "volume 100\n";
+    std::ofstream(home / "Starred.txt") << "x\n";
+    fs::create_directories(home / "Cache" / "Instruments");
+    fs::create_directories(home / "Usage");
+    std::ofstream(home / "Usage" / "usage-1.txt") << "u\n";
+    auto refused = page.handle(request("POST", "/api/delete", {{"path", "Move.settings"}}), none);
+    CHECK(refused.status == 403 && refused.body.find("keeps this one") != std::string::npos);
+    CHECK(fs::exists(home / "Move.settings"));
+    CHECK(page.handle(request("POST", "/api/delete", {{"path", "Starred.txt"}}), none).status == 403 && fs::exists(home / "Starred.txt"));
+    CHECK(page.handle(request("POST", "/api/delete", {{"path", "Cache"}}), none).status == 403 && fs::exists(home / "Cache"));
+    CHECK(page.handle(request("POST", "/api/delete", {{"path", "Cache/Instruments"}}), none).status == 403 && fs::exists(home / "Cache" / "Instruments"));
+    CHECK(page.handle(request("POST", "/api/delete", {{"path", "Usage/usage-1.txt"}}), none).status == 403 && fs::exists(home / "Usage" / "usage-1.txt"));
+    // Rename: not from them, not to their names.
+    CHECK(page.handle(request("POST", "/api/rename", {{"path", "Move.settings"}, {"to", "Old.settings"}}), none).status == 403);
+    CHECK(fs::exists(home / "Move.settings") && !fs::exists(home / "Old.settings"));
+    CHECK(page.handle(request("POST", "/api/rename", {{"path", "Usage"}, {"to", "Logs"}}), none).status == 403 && fs::exists(home / "Usage"));
+    std::ofstream(home / "Plain.txt") << "p\n";
+    CHECK(page.handle(request("POST", "/api/rename", {{"path", "Plain.txt"}, {"to", "Recent.txt"}}), none).status == 403);
+    CHECK(fs::exists(home / "Plain.txt") && !fs::exists(home / "Recent.txt"));
+    CHECK(page.handle(request("POST", "/api/rename", {{"path", "Plain.txt"}, {"to", "Move.settings"}}), none).status == 403);
+    CHECK(fs::file_size(home / "Move.settings") == 11);
+    // Upload: not onto their names, not into their folders (a link to them is no way round).
+    up.length = 4;
+    up.query = {{"path", ""}, {"name", "Move.settings"}};
+    CHECK(page.handle(up, body_of("RIFF")).status == 403 && fs::file_size(home / "Move.settings") == 11);
+    up.query = {{"path", ""}, {"name", "Recent.txt"}};
+    CHECK(page.handle(up, body_of("RIFF")).status == 403 && !fs::exists(home / "Recent.txt"));
+    up.query = {{"path", "Cache"}, {"name", "Evil.wav"}};
+    CHECK(page.handle(up, body_of("RIFF")).status == 403 && !fs::exists(home / "Cache" / "Evil.wav"));
+    up.query = {{"path", "Usage"}, {"name", "Evil.txt"}};
+    CHECK(page.handle(up, body_of("RIFF")).status == 403 && !fs::exists(home / "Usage" / "Evil.txt"));
+    // New folder: not their names, not inside them.
+    CHECK(page.handle(request("POST", "/api/mkdir", {{"path", ""}, {"name", "Recent.txt"}}), none).status == 403 && !fs::exists(home / "Recent.txt"));
+    CHECK(page.handle(request("POST", "/api/mkdir", {{"path", "Cache"}, {"name", "Mine"}}), none).status == 403 && !fs::exists(home / "Cache" / "Mine"));
+    CHECK(page.handle(request("POST", "/api/mkdir", {{"path", "Usage"}, {"name", "Mine"}}), none).status == 403 && !fs::exists(home / "Usage" / "Mine"));
+    // Everything else in the home is still the page's.
+    CHECK(page.handle(request("POST", "/api/mkdir", {{"path", ""}, {"name", "Cache2"}}), none).status == 200);
+    CHECK(page.handle(request("POST", "/api/delete", {{"path", "Cache2"}}), none).status == 200 && !fs::exists(home / "Cache2"));
+    CHECK(page.handle(request("POST", "/api/delete", {{"path", "Plain.txt"}}), none).status == 200 && !fs::exists(home / "Plain.txt"));
 }
 
 // A request over a real socket to 127.0.0.1:port; the whole reply.
