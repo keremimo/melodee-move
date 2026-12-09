@@ -71,7 +71,8 @@ public:
             if (picked >= 0) studio.push("project-options");
             return true;
         case Job::PickProject:
-            picked = std::clamp((picked < 0 ? int(page * projects::pads_a_page) : picked) + use.delta, 0, int(pages() * projects::pads_a_page) - 1);
+            // Nothing picked: the page's first pad first, whichever way it turns.
+            picked = picked < 0 ? int(page * projects::pads_a_page) : std::clamp(picked + use.delta, 0, int(pages() * projects::pads_a_page) - 1);
             page = unsigned(picked) / projects::pads_a_page;
             return true;
         case Job::ProjectPage:
@@ -113,7 +114,8 @@ public:
         case Job::SelectTrack: leave(use.index); return true; // a track button: into it, that track
         case Job::Back:
             if (!copy_from.empty()) { copy_from.clear(); return true; }
-            if (!studio.listing.relative.empty() && picked < 0) { go_up(); return true; }
+            // Out of a folder with nothing picked but the open project (picked for it on the way in).
+            if (!studio.listing.relative.empty() && (picked < 0 || (entry() && entry()->path == studio.project_path()))) { go_up(); return true; }
             leave(-1);
             return true;
         case Job::BackToPlay: studio.home(); return true;
@@ -212,6 +214,7 @@ public:
         page = 0;
         read();
     }
+    void pick_open() { picked = -1; } // the next listing picks the open project (settle())
     void go_up() {
         auto at = studio.listing.relative.rfind('/');
         studio.listing_folder = at == std::string::npos ? "" : studio.listing.relative.substr(0, at);
@@ -248,7 +251,7 @@ private:
         q.rail_top = "DEL";
         q.rail_big = std::to_string(picked % int(projects::pads_a_page) + 1);
         q.rail_bottom = item->kind == Entry::Kind::Folder ? "FLDR" : "PRJ";
-        q.asked = item->kind == Entry::Kind::Folder ? "DELETE FOLDER?" : "DELETE PROJECT " + std::to_string(picked % int(projects::pads_a_page) + 1) + "?";
+        q.asked = item->kind == Entry::Kind::Folder ? "DELETE FOLDER?" : "DELETE PROJECT?"; // which: its name below, its pad on the rail
         q.line1 = upper(item->name);
         q.line2 = item->kind == Entry::Kind::Folder ? "ONLY WHEN EMPTY" : "ITS SAMPLES STAY";
         q.undoable = false;
@@ -280,7 +283,7 @@ private:
         q.rail_top = "COPY";
         q.rail_big = std::to_string(slot % projects::pads_a_page + 1);
         q.rail_bottom = "PRJ";
-        q.asked = "REPLACE PROJECT " + std::to_string(slot % projects::pads_a_page + 1) + "?";
+        q.asked = "REPLACE PROJECT?"; // the one there named below, its pad on the rail (16 characters)
         q.line1 = upper(there->name) + ", WITH";
         q.line2 = upper(projects::name_of(from));
         q.pad = int(pad_for(slot % projects::pads_a_page));
@@ -382,7 +385,7 @@ public:
             drawn.name = row;
             if (row == "RENAME" || row == "SAVE AS NEW" || row == "MOVE TO FOLDER") drawn.door = true;
             if (row == "COLOUR") { drawn.value = editing ? colour_label(colour_index) : colour_name(colour); drawn.editing = editing; }
-            if (row == "OPEN AT START") drawn.value = studio.settings.start == target.path ? "ON" : "OFF";
+            if (row == "OPEN AT START") drawn.value = studio.settings.start == target.path ? "ON" : ""; // off: the name whole
             if (row == "REVERT") drawn.value = armed && row == rows[size_t(cursor)] ? "PUSH AGAIN" : "TO SAVED";
             if (row == "OPEN" && discards()) drawn.value = armed && row == rows[size_t(cursor)] ? "PUSH AGAIN" : "CHANGES LOST";
             list.push_back(drawn);
@@ -399,6 +402,7 @@ public:
 
 private:
     std::vector<std::string> rows, folder_rows;
+    std::vector<std::string> folder_names; // folder_rows' folders as named on the disk ("" for UP): the Move's is case-sensitive
     int cursor = 0;
     bool editing = false, folders = false;
     bool armed = false; // REVERT, or OPEN that leaves changes behind: pushed once, the next push does it
@@ -421,11 +425,11 @@ private:
     void push() {
         using Kind = Studio::ProjectJob::Kind;
         if (folders) {
-            const auto& row = folder_rows[size_t(cursor)];
+            const auto& name = folder_names[size_t(cursor)];
             auto root = studio.projects_root(), here = studio.listing.relative;
             std::string to;
-            if (row == "UP") { auto at = here.rfind('/'); to = at == std::string::npos ? root : root + "/" + here.substr(0, at); }
-            else to = root + "/" + (here.empty() ? "" : here + "/") + row.substr(0, row.size() - 2);
+            if (name.empty()) { auto at = here.rfind('/'); to = at == std::string::npos ? root : root + "/" + here.substr(0, at); } // UP
+            else to = root + "/" + (here.empty() ? "" : here + "/") + name;
             ask(Kind::MoveTo, to);
             studio.close();
             return;
@@ -450,9 +454,10 @@ private:
         }
         if (row == "MOVE TO FOLDER") {
             folder_rows.clear();
-            if (!studio.listing.relative.empty()) folder_rows.push_back("UP");
+            folder_names.clear();
+            if (!studio.listing.relative.empty()) { folder_rows.push_back("UP"); folder_names.emplace_back(); }
             for (const auto& item : studio.listing.items)
-                if (item.kind == Entry::Kind::Folder) folder_rows.push_back(upper(item.name) + " >");
+                if (item.kind == Entry::Kind::Folder) { folder_rows.push_back(upper(item.name) + " >"); folder_names.push_back(item.name); }
             if (folder_rows.empty()) { studio.say("NO FOLDER: MAKE ONE"); return; }
             folders = true;
             cursor = 0;
@@ -473,7 +478,12 @@ private:
         else if (row == "OPEN" || row == "OPEN AS A COPY") ask(Kind::Open);
         else if (row == "LOAD KIT") { ask(Kind::LoadKit); studio.home(); }
         else if (row == "DUPLICATE") ask(Kind::Duplicate);
-        else if (row == "NEW FOLDER") { Studio::ProjectJob job; job.kind = Kind::NewFolder; job.pad = overview.picked_pad(); studio.ask_projects(job); }
+        else if (row == "NEW FOLDER") { // on the pad picked when it is empty; else the first free one (a project keeps its pad)
+            Studio::ProjectJob job;
+            job.kind = Kind::NewFolder;
+            job.pad = overview.entry() ? -1 : overview.picked_pad();
+            studio.ask_projects(job);
+        }
         else if (row == "NEW PROJECT") { Studio::ProjectJob job; job.kind = Kind::New; job.pad = overview.picked_pad(); studio.ask_projects(job); studio.home(); }
         else if (row == "DELETE") overview.job(bindings::Job::DeleteSelection, {});
         else if (row == "RENAME" || row == "SAVE AS NEW") {
@@ -482,6 +492,7 @@ private:
             std::string path = target.path;
             studio.ask_name(rename ? (target.kind == Entry::Kind::Folder ? "RENAME FOLDER" : "RENAME PROJECT") : "SAVE AS NEW",
                             rename ? target.name : target.name + " 2", 31, [where, path, rename](const std::string& name) {
+                                if (!rename) overview_of(*where).pick_open(); // the copy is the open one now: picked once listed
                                 Studio::ProjectJob job;
                                 job.kind = rename ? Studio::ProjectJob::Kind::Rename : Studio::ProjectJob::Kind::SaveAs;
                                 job.path = path;

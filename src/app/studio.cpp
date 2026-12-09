@@ -362,7 +362,14 @@ Studio::~Studio() {
     for (auto& module : modules_leaving) if (module) module->player.stop();
     set_external_midi(nullptr); // the modules' MIDI out had this studio's port
     std::unique_lock<std::mutex> guard(lock);
-    if (!dirty) return;
+    if (!dirty || !settings.autosave) { // AUTOSAVE off: the project left as it was saved; Move.settings still
+        if (!settings_dirty) return;
+        auto settings_now = settings_text();
+        settings_dirty = false;
+        guard.unlock();
+        write_settings(settings_now);
+        return;
+    }
     auto bytes = bytes_to_save();
     auto settings = settings_text();
     dirty = false;
@@ -576,7 +583,8 @@ void Studio::select(unsigned t) {
     if (t != selected) {
         selected = t;
         message_until = {}; // the other track's news
-        changed();
+        settings_dirty = true; // the track played last is Move.settings', not the project's: no UNSAVED
+        settings_at = Clock::now();
     }
     audio_track.store(int(t), std::memory_order_relaxed);
     audio_kind.store(int(kind(t)), std::memory_order_relaxed);
@@ -1581,8 +1589,8 @@ void Studio::volume_changed() {
 void Studio::settings_changed() {
     pad_response.store(settings.response, std::memory_order_relaxed);
     pad_pressure.store(settings.pressure, std::memory_order_relaxed);
-    dirty = true; // written with the project at the next save (Move.settings beside it)
-    changed_at = Clock::now();
+    settings_dirty = true; // Move.settings' alone: the project stays as saved (AUTOSAVE off too)
+    settings_at = Clock::now();
 }
 
 SynthFile Studio::module_state(unsigned t) const {
@@ -2547,6 +2555,8 @@ std::string Studio::open_project(const std::string& file, bool fresh, bool save_
         for (unsigned t = 0; t < melodee::track_count; ++t)
             if (modules[t] && modules[t]->entry != melodee::no_plugin) engine->offer_plugin(modules[t]->entry, &modules[t]->runner);
         path = next_path;
+        settings_dirty = true; // Move.settings' last: this one opens at the next start
+        settings_at = Clock::now();
         midi.read_section_of(path); // its tracks' MIDI OUT (none in a new one or a copy: AUTO)
         selected = 0;
         stack.clear();
@@ -2652,6 +2662,7 @@ void Studio::run_project_job(const ProjectJob& job) {
         if (!already) failed = open_project(job.path);
         std::lock_guard<std::mutex> guard(lock);
         if (failed.empty() && job.track >= 0) select(unsigned(job.track));
+        if (failed.empty() && job.play && !already && job.track < 0) open("projects"); // the overview's Play: it stays
         if (failed.empty() && job.play && !engine->playing()) play();
         break;
     }
@@ -2679,6 +2690,7 @@ void Studio::run_project_job(const ProjectJob& job) {
         break;
     }
     case Kind::SaveAs: {
+        if (!job.name.empty() && !projects::good_name(job.name)) { failed = "NOT A NAME"; break; } // as Rename's
         auto folder = folder_path();
         auto file = projects::path_for(folder, projects::free_name(folder, job.name.empty() ? project_name() : job.name));
         failed = save_project(file);
@@ -2697,6 +2709,8 @@ void Studio::run_project_job(const ProjectJob& job) {
             path = made; // the open project follows its file
             copy_text(song->name, job.name);
             changed();
+            settings_dirty = true; // Move.settings' last follows it, AUTOSAVE off too
+            settings_at = Clock::now();
         }
         break;
     }
@@ -2720,6 +2734,8 @@ void Studio::run_project_job(const ProjectJob& job) {
         if (failed.empty() && open_one) {
             std::lock_guard<std::mutex> guard(lock);
             path = made;
+            settings_dirty = true; // Move.settings' last follows it
+            settings_at = Clock::now();
         }
         break;
     }

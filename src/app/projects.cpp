@@ -189,8 +189,10 @@ std::string duplicate(const std::string& path, std::string& made) {
     return {};
 }
 
+bool good_name(const std::string& name) { return !name.empty() && name.find('/') == std::string::npos && name[0] != '.'; }
+
 std::string rename(const std::string& path, const std::string& name, std::string& made) {
-    if (name.empty() || name.find('/') != std::string::npos || name[0] == '.') return "NOT A NAME";
+    if (!good_name(name)) return "NOT A NAME";
     auto folder = fs::path(path).parent_path().string();
     std::error_code error;
     bool is_folder = fs::is_directory(path, error);
