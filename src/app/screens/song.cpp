@@ -187,8 +187,8 @@ public:
         lights.button(Button::Delete, on_clip ? white_dim : 0);
         lights.button(Button::Loop, on_clip || song.looping() ? white_dim : 0);
         for (auto button : {Button::Left, Button::Right, Button::Back, Button::Menu}) lights.button(button, white_dim);
-        lights.button(Button::Up, bank + 4 < melodee::track_count ? white_dim : 0);
-        lights.button(Button::Down, bank ? white_dim : 0);
+        lights.button(Button::Up, bank ? white_dim : 0);                             // Plus: the four above (TrackBank)
+        lights.button(Button::Down, bank + 4 < melodee::track_count ? white_dim : 0); // Minus: the four below
         lights.button(Button::Rec, desk.recording() ? colour::red : colour::dark_grey);
         lights.button(Button::Sample, desk.exports().busy() ? colour::red : colour::dark_grey);
     }

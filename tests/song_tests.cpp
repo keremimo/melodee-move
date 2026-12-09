@@ -19,6 +19,7 @@
 #include "move/audio.h"
 #include "move/controls.h"
 #include "move/display.h"
+#include "move/lights.h"
 #include "move/tools.h"
 #include "melodee/engine/engine_info.h"
 #include "melodee/engine/midi_engine.h"
@@ -109,6 +110,17 @@ void tap_step(App& app, unsigned step) {
     app.surface(make_event(0x80, step_note(step), 0));
 }
 void turn_wheel(App& app, int detents) { app.surface(make_event(0xb0, main_knob_cc, uint8_t(detents < 0 ? 128 + detents : detents))); }
+// A button's light as the app sends it now (a white one's brightness, 0 dark).
+uint8_t button_light(App& app, Button button) {
+    Lights lights;
+    app.lights(lights, App::Clock::now());
+    uint8_t shown = 0;
+    lights.update([&](const uint8_t* message) {
+        if (message[0] == (0xb0 | surface_channel) && message[1] == button_cc(button)) shown = message[2];
+        return true;
+    }, 256);
+    return shown;
+}
 void turn_knob(App& app, unsigned knob, int detents) {
     app.surface(make_event(0x90, uint8_t(knob), 127)); // touched
     app.surface(make_event(0xb0, uint8_t(knob_first_cc + knob), uint8_t(detents < 0 ? 128 + detents : detents)));
@@ -1044,11 +1056,23 @@ void test_song_screens() {
     CHECK(has(status(), "song_cursor=3"));
     press(app, Button::Right);
     CHECK(has(status(), "song_cursor=11"));
-    // Plus and Minus: the bank of four lanes, as Session's rows (Minus the four below).
+    // Plus and Minus: the bank of four lanes, as Session's rows (Minus the four below), each lit where it moves.
+    CHECK(button_light(app, Button::Up) == 0 && button_light(app, Button::Down) == white_dim); // the first four: none above
     press(app, Button::Down);
     CHECK(has(status(), "track=5 "));
+    CHECK(button_light(app, Button::Up) == white_dim && button_light(app, Button::Down) == white_dim);
+    press(app, Button::Down);
+    press(app, Button::Down);
+    CHECK(has(status(), "track=13 "));
+    CHECK(button_light(app, Button::Up) == white_dim && button_light(app, Button::Down) == 0); // the last four: none below
+    press(app, Button::Down); // nothing below: it stays
+    CHECK(has(status(), "track=13 "));
+    press(app, Button::Up);
+    press(app, Button::Up);
     press(app, Button::Up);
     CHECK(has(status(), "track=1 "));
+    press(app, Button::Up); // nothing above: it stays
+    CHECK(has(status(), "track=1 ") && has(status(), "page=song "));
     // The wheel's push on a clip: its jobs; the seventh unmutes it.
     turn_wheel(app, -8);
     press(app, Button::MainPush);

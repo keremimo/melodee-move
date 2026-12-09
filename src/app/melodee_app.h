@@ -67,6 +67,9 @@ public:
     std::string synth_value(const std::string& key) const; // as the screen has it
     std::string ask_module(const std::string& key);       // the module's answer now, for tests
     const std::string& project_path() const { return own->project_path(); }
+    // The open project's file as it is now, copied under the studio's lock: from any thread holding none of the
+    // studio's (the web page's, as a rename or delete comes in: web_page.h). An open moves it at once.
+    std::string open_project_file() const;
 
 private:
     void type(char c);

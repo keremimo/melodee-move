@@ -14,6 +14,7 @@
 #include "app/pad_layout.h"
 #include "app/screens/common.h"
 #include <cmath>
+#include <utility>
 
 namespace app::screens {
 namespace {
@@ -61,6 +62,7 @@ public:
         editing = false;
         rows_until = {};
         seen_take = sampling().last_name;
+        pressed_pad.fill(-1);
     }
     void leave() override {
         if (sampling().taking()) sampling().stop(); // the take ends, kept
@@ -76,6 +78,7 @@ public:
         switch (job) {
         case Job::RecordPad: { // the take's pads are kit pads, of the bank in view
             int at = kit_pad(studio, unsigned(use.index));
+            pressed_pad[unsigned(use.index) % pad_count] = at; // its let-go is this kit pad's, the bank moved meanwhile or not
             if (at < 0) return true;
             unsigned pad = unsigned(at);
             pressed_at[pad] = now;
@@ -83,9 +86,9 @@ public:
             s.press_pad(pad);
             return true;
         }
-        case Job::RecordPadUp: {
-            int at = kit_pad(studio, unsigned(use.index));
-            if (at < 0) return true;
+        case Job::RecordPadUp: { // the kit pad it was pressed on: Plus or Minus while held moves the bank, not the take
+            int at = std::exchange(pressed_pad[unsigned(use.index) % pad_count], -1);
+            if (at < 0) return true; // pressed before Sampling opened, or nothing there
             unsigned pad = unsigned(at);
             s.release_pad(pad, now - pressed_at[pad]);
             return true;
@@ -367,6 +370,7 @@ private:
     Clock::time_point rows_until {}, done_until {};
     std::string seen_take;
     std::array<Clock::time_point, melodee::sampler_pads> pressed_at {}; // by kit pad
+    std::array<int, pad_count> pressed_pad {}; // by physical pad: the kit pad its press went to (-1 none), for its let-go
     const uint8_t pink = move::nearest_colour({255, 120, 190});
 };
 

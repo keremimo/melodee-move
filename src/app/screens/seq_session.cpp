@@ -283,6 +283,7 @@ public:
     using Screen::Screen;
     bindings::Screen screen_kind() const override { return bindings::Screen::List; }
     bool keeps_pads() const override { return true; } // the pads are columns to chain: no notes sounded or recorded
+    bool takes(Job job) const override { return job == Job::DeleteCurrentPattern; } // Delete clears the sequence (job())
     void enter() override { chain.clear(); }
     bool job(Job job, const bindings::Use& use) override {
         auto& seq = studio.sequencer();

@@ -541,15 +541,17 @@ void MelodeeApp::lights(move::Lights& lights, Clock::time_point now) {
     lights.button(Button::Play, studio.playing() ? colour::green : colour::dark_grey);
     lights.button(Button::Shift, studio.shift ? white_bright : white_dim);
     // Copy and Delete lit where they do something, as the white buttons are: a row of the screen in view that taps
-    // them or holds them with a pad, a step or the wheel's push (Play's, over Play, only where they reach it).
+    // them or holds them with a pad, a step or the wheel's push (Play's, over Play, only where they reach it, or
+    // where the screen on top does that job itself).
+    const auto here = where();
+    const bool over_play = here.screen != bindings::Screen::Play && here.screen != bindings::Screen::Loop &&
+                           bindings::under(here.screen) == bindings::Screen::Play;
     auto works_with = [&](bindings::Control button, uint16_t held_bit) {
-        const auto at = where();
-        const bool over_play = at.screen != bindings::Screen::Play && at.screen != bindings::Screen::Loop &&
-                               bindings::under(at.screen) == bindings::Screen::Play;
+        const Screen* top = studio.top();
         auto works = [&](const bindings::Use& use) {
-            const auto* row = bindings::find(at, use);
+            const auto* row = bindings::find(here, use);
             return row && row->status == bindings::Status::Done && row->job != bindings::Job::Nothing &&
-                   !(over_play && row->screen == bindings::Screen::Play && !passes_under(row->job));
+                   !(over_play && row->screen == bindings::Screen::Play && !passes_under(row->job) && !(top && top->takes(row->job)));
         };
         bindings::Use use;
         use.control = button;
@@ -563,8 +565,10 @@ void MelodeeApp::lights(move::Lights& lights, Clock::time_point now) {
         }
         return false;
     };
-    lights.button(Button::Delete, studio.typing || works_with(bindings::Control::Delete, bindings::held::del) ? white_dim : 0);
-    lights.button(Button::Copy, !studio.typing && works_with(bindings::Control::Copy, bindings::held::copy) ? white_dim : 0);
+    const bool delete_works = studio.typing || works_with(bindings::Control::Delete, bindings::held::del),
+               copy_works = !studio.typing && works_with(bindings::Control::Copy, bindings::held::copy);
+    lights.button(Button::Delete, delete_works ? white_dim : 0);
+    lights.button(Button::Copy, copy_works ? white_dim : 0);
     // Undo lit where it does something (Shift held: Redo), as the white buttons are.
     lights.button(Button::Undo, (studio.shift ? studio.history.can_redo() : studio.history.can_undo()) ? white_dim : 0);
     // Sampling: Monitor, the speaker, the pads on a source (src/app/sampling.h); its light where it records.
@@ -588,6 +592,13 @@ void MelodeeApp::lights(move::Lights& lights, Clock::time_point now) {
     if (auto* top = studio.top()) {
         studio.sequencer().transport_lights(lights, now); // Rec, Capture; a screen with its own (the Looper, Song, an audio track) lights them over
         top->lights(lights);
+        // A screen over Play that shows Play's lights under its own (a menu, a browser, the Mixer's) lit Play's Copy and
+        // Delete with them: off again where they reach nothing from it (act()). Its own stay as it lit them; Play's
+        // pages (a Device View, the sequencer's) and Loop Mode are Play's and keep them.
+        if (over_play) {
+            if (!copy_works) lights.button(Button::Copy, 0);
+            if (!delete_works) lights.button(Button::Delete, 0);
+        }
         if (!holding() && top->screen_kind() == bindings::Screen::Play) studio.sequencer().lights(lights, now); // the steps
     }
     settings_lights(lights, now); // Setup's pad lights, brightness and the light show
@@ -950,6 +961,11 @@ std::string MelodeeApp::ask_module(const std::string& key) {
     std::lock_guard<std::mutex> guard(own->lock);
     auto* track = own->module_track();
     return track ? own->module_get(*track, key) : std::string();
+}
+
+std::string MelodeeApp::open_project_file() const {
+    std::lock_guard<std::mutex> guard(own->lock);
+    return own->project_path();
 }
 
 

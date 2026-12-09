@@ -2,6 +2,7 @@
 // Tests for Melodee's web page on the Move (src/web/): pairing and the USB
 // rule, the page's answers and Melodee's folder through them, the server
 // over real sockets with the screen's stream, and the layer over an app.
+#include "app/melodee_app.h"
 #include "web/http.h"
 #include "web/pairing.h"
 #include "web/screens.h"
@@ -329,6 +330,47 @@ void test_page(const fs::path& scratch) {
     CHECK(page.handle(request("POST", "/api/delete", {{"path", "Plain.txt"}}), none).status == 200 && !fs::exists(home / "Plain.txt"));
 }
 
+// The project open on the Move, and a folder holding it, stay where they are: renamed or deleted, the Move would
+// save it again where it no longer is. Beside the app (main.cpp) the page asks it which is open as the request
+// comes in: one opened a moment ago at once, while Move.settings still names the one before (it is written once
+// things are still).
+void test_open_project(const fs::path& scratch) {
+    fs::remove_all(scratch);
+    const fs::path home = scratch / "Melodee", projects = home / "Projects";
+    const std::string first = (projects / "First.mldp").string(), next = (projects / "Songs/Next.mldp").string();
+    fs::create_directories(projects / "Songs");
+    auto last_named = [&] {
+        std::ifstream in(home / "Move.settings");
+        for (std::string line; std::getline(in, line);)
+            if (line.rfind("last ", 0) == 0) return line.substr(5);
+        return std::string();
+    };
+    app::MelodeeApp melodee({}, home.string(), (scratch / "no-modules").string());
+    move::Session session;
+    melodee.attach(session);
+    auto& studio = melodee.studio();
+    CHECK(studio.save_project(next).empty());
+    CHECK(studio.save_project(first).empty()); // First open, Move.settings naming it
+    CHECK(last_named() == first);
+    CHECK(studio.open_project(next).empty());  // Next open now; Move.settings names First still
+    CHECK(melodee.open_project_file() == next && last_named() == first);
+
+    // None asked: Move.settings' last, First.
+    web::WebPage settled({home.string(), 0, 1});
+    CHECK(settled.handle(request("POST", "/api/rename", {{"path", "Projects/First.mldp"}, {"to", "Other.mldp"}}), none).status == 409);
+
+    // Asked of the app: Next, and its folder; First is free to go.
+    web::PageOptions options {home.string(), 0, 1};
+    options.open_project = [&melodee] { return melodee.open_project_file(); };
+    web::WebPage page(std::move(options));
+    CHECK(page.handle(request("POST", "/api/rename", {{"path", "Projects/Songs/Next.mldp"}, {"to", "Later.mldp"}}), none).status == 409);
+    CHECK(page.handle(request("POST", "/api/delete", {{"path", "Projects/Songs/Next.mldp"}}), none).status == 409);
+    CHECK(page.handle(request("POST", "/api/rename", {{"path", "Projects/Songs"}, {"to", "Tunes"}}), none).status == 409);
+    CHECK(page.handle(request("POST", "/api/delete", {{"path", "Projects"}}), none).status == 409);
+    CHECK(page.handle(request("POST", "/api/delete", {{"path", "Projects/First.mldp"}}), none).status == 200);
+    CHECK(fs::exists(next) && !fs::exists(first));
+}
+
 // A request over a real socket to 127.0.0.1:port; the whole reply.
 std::string fetch(uint16_t port, const std::string& text, size_t enough = 0) {
     int fd = ::socket(AF_INET, SOCK_STREAM, 0);
@@ -490,6 +532,7 @@ int main() {
     test_pairing();
     test_usb_rule();
     test_page(scratch / "page");
+    test_open_project(scratch / "open");
     test_server(scratch / "server");
     test_layer(scratch / "layer");
     fs::remove_all(scratch);

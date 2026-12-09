@@ -230,7 +230,7 @@ while Shift is held.
 | Shift + Step 3 | Workflow Settings: quantize amount, step grid, count-in, autoload, time signature, maximum recording length | Melodee's patterns': quantize amount, step grid, count-in, Rec Quantize, time signature, a free take's longest, the metronome (Always or on Rec), BPM per pattern; no autoload (the browser loads as it turns); again, it closes | done |
 | Shift + Step 4 | No job | The Mixer: 16 tracks, their effects; on the Mixer, Knob FX, then Pad FX, then Flex Beat | done |
 | Shift + Step 5 | Tempo (the wheel; Shift for fine; push confirms) | The Tempo screen (today on Shift + Play); again, it closes | done |
-| Shift + Step 6 | Metronome on or off | The same, its screen open for the level (the wheel); again, off and it closes | done |
+| Shift + Step 6 | Metronome on or off | The same at every press (on if off, off if on); the first press opens its screen for the level (the wheel), the next closes it | done |
 | Shift + Step 7 | Groove: triplet sixteenth swing, 0-100 % and beyond | Swing (today knob 2 on the Tempo screen); again, it closes | done |
 | Shift + Step 8 | Layout: 16 Pitches on or off (drums) | 16 Pitches on the right 16 pads, the left 16 one bank of the kit as the MPC lays it | done |
 | Shift + Step 9 | Keys & Scales: In-Key or Chromatic, octaves or 4ths, key, scale | Keys & Scale: the project's key and scale (the Move's scales), a note track's mode (In-Key, Chromatic, Prog, Drums), rows, transpose; Prog's progression; STORE CHORD | done |

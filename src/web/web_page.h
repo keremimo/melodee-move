@@ -7,6 +7,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <functional>
 #include <mutex>
 #include <string>
 
@@ -52,6 +53,10 @@ struct PageOptions {
     std::string home;              // Melodee's folder: /data/UserData/Melodee on the Move
     uint16_t port = default_port;  // the first to try; 0 any free port (tests)
     unsigned tries = port_tries;
+    // The project the Move has open now (its file), asked of the app on the page's threads as a rename or delete
+    // comes in (main.cpp: MelodeeApp::open_project_file()), so one opened a moment ago stays where it is at once;
+    // Move.settings names it only once things are still. None set: Move.settings' last.
+    std::function<std::string()> open_project = nullptr;
 };
 
 class WebPage {
@@ -85,6 +90,7 @@ private:
     Reply remove(const Request& request);
     bool place(const std::string& rel, std::string& out) const; // under `home`, or false
     void adopt(const std::string& path) const;                  // given to the Move's user when we run as root
+    bool holds_open(const std::string& target) const;          // the open project, or a folder holding it
 
     PageOptions options;
     Server server;

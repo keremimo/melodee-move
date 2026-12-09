@@ -373,22 +373,28 @@ Reply WebPage::make_folder(const Request& request) {
 }
 
 namespace {
-// Whether `target` is the project the Move has open, or a folder holding it, as Move.settings' last names it:
-// renamed or deleted from under it, the Move would save it again where it no longer is (its folder made anew).
-bool holds_open(const std::string& home, const std::string& target) {
+// The project Move.settings' last names: the one open when Move.settings was last written (empty: none).
+std::string last_opened(const std::string& home) {
     std::ifstream in(fs::path(home) / "Move.settings");
     std::string line;
-    while (std::getline(in, line)) {
-        if (line.rfind("last ", 0) != 0) continue;
-        std::error_code error;
-        const std::string open = fs::weakly_canonical(line.substr(5), error).string();
-        const std::string there = fs::weakly_canonical(target, error).string();
-        if (open.empty() || there.empty()) return false;
-        return open == there || (open.size() > there.size() && open.compare(0, there.size(), there) == 0 && open[there.size()] == '/');
-    }
-    return false;
+    while (std::getline(in, line))
+        if (line.rfind("last ", 0) == 0) return line.substr(5);
+    return {};
 }
 } // namespace
+
+// Whether `target` is the project the Move has open, or a folder holding it: renamed or deleted from under it, the
+// Move would save it again where it no longer is (its folder made anew). The app says which is open as it is now
+// (options.open_project, under its own lock): Move.settings' last follows an open only once things are still.
+bool WebPage::holds_open(const std::string& target) const {
+    const std::string named = options.open_project ? options.open_project() : last_opened(options.home);
+    if (named.empty()) return false;
+    std::error_code error;
+    const std::string open = fs::weakly_canonical(named, error).string();
+    const std::string there = fs::weakly_canonical(target, error).string();
+    if (open.empty() || there.empty()) return false;
+    return open == there || (open.size() > there.size() && open.compare(0, there.size(), there) == 0 && open[there.size()] == '/');
+}
 
 Reply WebPage::rename(const Request& request) {
     const std::string rel = query_of(request, "path");
@@ -399,7 +405,7 @@ Reply WebPage::rename(const Request& request) {
     std::error_code error;
     if (!fs::exists(fs::symlink_status(from, error))) return error_reply(404, "Not found");
     if (kept_by_app(options.home, from)) return error_reply(403, kept_message);
-    if (holds_open(options.home, from)) return error_reply(409, "Open on the Move: open another there first");
+    if (holds_open(from)) return error_reply(409, "Open on the Move: open another there first");
     const fs::path to = fs::path(from).parent_path() / to_name; // in the same folder: a name, not a move
     if (kept_by_app(options.home, to)) return error_reply(403, kept_message); // nor a name the app reads as its own
     if (fs::exists(fs::symlink_status(to, error))) return error_reply(409, "Already there");
@@ -417,7 +423,7 @@ Reply WebPage::remove(const Request& request) {
     std::error_code error;
     if (!fs::exists(fs::symlink_status(target, error))) return error_reply(404, "Not found");
     if (kept_by_app(options.home, target)) return error_reply(403, kept_message);
-    if (holds_open(options.home, target)) return error_reply(409, "Open on the Move: open another there first");
+    if (holds_open(target)) return error_reply(409, "Open on the Move: open another there first");
     fs::remove_all(target, error);
     if (error) return error_reply(500, "Could not delete it");
     ::sync();

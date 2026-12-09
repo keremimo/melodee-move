@@ -25,10 +25,12 @@
 #include "app/pad_layout.h"
 #include "app/project_store.h"
 #include "app/sampling.h"
+#include "app/screen.h"
 #include "app/sequencer.h"
 #include "app/screen_reader.h"
 #include "move/schwung_tts.h"
 #include "move/speech.h"
+#include "ui/widgets.h"
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -2776,6 +2778,98 @@ void test_step_icons() {
     CHECK(seen_lit && seen_dark);
 }
 
+// A button's light as the app sends it now: a white one's brightness, 0 dark.
+uint8_t button_light(App& app, Button button) {
+    Lights lights;
+    app.lights(lights, App::Clock::now());
+    uint8_t shown = 0;
+    lights.update([&](const uint8_t* bytes) {
+        if (bytes[0] == (0xb0 | surface_channel) && bytes[1] == button_cc(button)) shown = bytes[2];
+        return true;
+    }, 256);
+    return shown;
+}
+
+void test_copy_delete_lights() {
+    // Copy and Delete lit where they do something, as the white buttons are: on a kit's Play screen; over Play,
+    // a menu or the Mixer shows Play's lights under its own, but Play's Copy and Delete stop at it (act()), so
+    // they are dark there, unless the screen does that job itself (the sequence sheet's Delete).
+    std::string folder = "build/test-samples", home = "build/test-home-copy-lights", loop = folder + "/loop.wav";
+    std::filesystem::create_directories(folder);
+    std::filesystem::remove_all(home);
+    CHECK(write_test_loop(loop));
+    app::MelodeeApp melodee(folder, home, "build/test-no-modules");
+    Session session;
+    melodee.attach(session);
+    melodee.audio_opened(AudioFormat {});
+    CHECK(melodee.load_now(loop, 0).empty());
+    CHECK(has(melodee.status(), "page=kit-play "));
+    auto lit = [&](uint8_t copy, uint8_t del) { return button_light(melodee, Button::Copy) == copy && button_light(melodee, Button::Delete) == del; };
+    CHECK(lit(white_dim, white_dim));                   // Play: the pattern copied or cleared, a pad's with a pad
+    with_shift(melodee, [&] { tap_step(melodee, 2); }); // Shift + Step 3: WORKFLOW, a menu over Play
+    CHECK(has(melodee.status(), "page=workflow "));
+    CHECK(lit(0, 0));
+    press_button(melodee, Button::Back);
+    with_shift(melodee, [&] { tap_step(melodee, 3); }); // Shift + Step 4: the Mixer
+    CHECK(has(melodee.status(), "page=mixer "));
+    CHECK(lit(0, 0));
+    press_button(melodee, Button::Back);
+    CHECK(has(melodee.status(), "page=kit-play ") && lit(white_dim, white_dim));
+    press_button(melodee, Button::Menu); // Note/Session: Session, its own Copy and Delete (a pattern's, with a pad)
+    CHECK(has(melodee.status(), "page=session "));
+    CHECK(lit(white_dim, white_dim));
+    press_button(melodee, Button::MainPush); // the sequence sheet: Delete clears the sequence; Copy, nothing
+    CHECK(has(melodee.status(), "page=scene "));
+    CHECK(lit(0, white_dim));
+    press_button(melodee, Button::Back);
+    CHECK(has(melodee.status(), "page=session ") && lit(white_dim, white_dim));
+}
+
+void test_keys_pages_without_instrument() {
+    // A Keys track before its instrument is loaded: ARP and CHORD are the track's, set by the knobs then too
+    // (keys_play.cpp), so shown and named as on any Keys track, not NO INSTRUMENT with nothing on the knobs.
+    std::filesystem::create_directories("build/test-samples");
+    std::filesystem::remove_all("build/test-home-keys-bare");
+    app::MelodeeApp melodee("build/test-samples", "build/test-home-keys-bare", "build/test-no-modules");
+    Session session;
+    melodee.attach(session);
+    melodee.audio_opened(AudioFormat {});
+    auto& studio = melodee.studio();
+    {
+        std::lock_guard<std::mutex> guard(studio.lock);
+        CHECK(studio.new_track(2, app::TrackKind::Keys));
+        studio.select(2);
+    }
+    CHECK(has(melodee.status(), "page=keys-play ") && has(melodee.status(), "keys_page=1 "));
+    auto knob_name = [&](unsigned n) {
+        std::lock_guard<std::mutex> guard(studio.lock);
+        const auto* top = studio.top();
+        return top ? top->knob(n).name : std::string();
+    };
+    auto subject = [&] { // the screen right of the rail, above the detail line: lit or not
+        juce::Image screen(juce::Image::ARGB, ui::width, ui::height, true);
+        { juce::Graphics g(screen); melodee.draw(g); }
+        std::vector<bool> lit;
+        for (int y = 0; y < ui::detail_y - 2; ++y)
+            for (int x = ui::content_x; x < ui::width; ++x) lit.push_back(screen.getPixelAt(x, y).getBrightness() > 0.5f);
+        return lit;
+    };
+    const auto bare = subject(); // ZONES: NO INSTRUMENT, nothing on the knobs
+    CHECK(knob_name(0).empty());
+    with_shift(melodee, [&] { for (int n = 0; n < 4; ++n) turn_wheel(melodee, 1); }); // ARP
+    CHECK(has(melodee.status(), "keys_page=5 "));
+    CHECK(knob_name(0) == "ON" && knob_name(1) == "MODE" && knob_name(3) == "OCT");
+    CHECK(subject() != bare); // its knobs drawn
+    melodee.surface(make_event(0xb0, knob_first_cc, 1)); // knob 1: the arpeggiator on
+    CHECK(has(melodee.status(), "arp=1 "));
+    with_shift(melodee, [&] { turn_wheel(melodee, 1); }); // CHORD
+    CHECK(has(melodee.status(), "keys_page=6 "));
+    CHECK(knob_name(0) == "ON" && knob_name(1) == "TYPE");
+    CHECK(subject() != bare);
+    melodee.surface(make_event(0xb0, knob_first_cc, 1)); // knob 1: chords on
+    CHECK(has(melodee.status(), "chord=1"));
+}
+
 void test_migration() {
     // The first scope's project: the kit alone in Move.mldp, each sample's chop
     // in Move.mldp.chops, the synth track in Move.mldp.synth. The first start
@@ -3517,6 +3611,58 @@ void test_sampling_pad_layout() {
     app::set_pad_layout(app::PadLayout::Rows);
 }
 
+void test_sampling_held_bank() {
+    // A pad held records until it is let go (docs/UI.md "Sampling"), Plus or Minus pressed meanwhile or not:
+    // the bank in view moves under it, the let-go is still the pad's it was pressed on, and the take ends.
+    std::string folder = "build/test-samples", home = "build/test-home-sampling-bank", loop = folder + "/loop.wav";
+    std::filesystem::create_directories(folder);
+    std::filesystem::remove_all(home);
+    CHECK(write_test_loop(loop));
+    app::MelodeeApp melodee(folder, home, "build/test-no-modules");
+    Session session;
+    melodee.attach(session);
+    melodee.audio_opened(AudioFormat {});
+    CHECK(melodee.restore_now().empty());
+    CHECK(melodee.load_now(loop, 0).empty());
+    auto& studio = melodee.studio();
+    Lights lights;
+    AudioBlock in {}, out {};
+    unsigned phase = 0;
+    auto blocks = [&](int count) {
+        for (int block = 0; block < count; ++block) {
+            for (unsigned f = 0; f < audio_frames; ++f, ++phase) in[2 * f] = in[2 * f + 1] = to_s32(0.5f * float(std::sin(6.2831853 * 330.0 * phase / 44100.0)));
+            out.fill(0);
+            melodee.render(in, out);
+            if (block % 8 == 0) melodee.lights(lights, App::Clock::now());
+        }
+    };
+    auto settle = [&] { // the service thread's turn: the take written and onto its pads
+        for (int n = 0; n < 200 && !has(melodee.status(), "rec=idle"); ++n) {
+            melodee.service();
+            melodee.lights(lights, App::Clock::now());
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        for (int n = 0; n < 5; ++n) melodee.service();
+    };
+    auto bank = [&] { std::lock_guard<std::mutex> guard(studio.lock); return studio.pad_bank(); };
+    press_button(melodee, Button::Sample);
+    CHECK(has(melodee.status(), "page=sampling ") && bank() == 0);
+    melodee.surface(make_event(0x90, pad_note(7), 100)); // A08 held: it records while held
+    blocks(100);
+    std::this_thread::sleep_for(std::chrono::milliseconds(450));
+    CHECK(has(melodee.status(), "rec=recording"));
+    press_button(melodee, Button::Up); // Plus: the next bank in view, B08 under the finger now
+    CHECK(bank() == 1 && has(melodee.status(), "rec=recording"));
+    melodee.surface(make_event(0x80, pad_note(7), 0)); // let go: A08's, the take ends
+    blocks(2);
+    settle();
+    CHECK(has(melodee.status(), "rec=idle") && has(melodee.status(), "last_take=TAKE 1"));
+    {
+        std::lock_guard<std::mutex> guard(studio.lock);
+        CHECK(studio.current().pads[7].used() && !studio.current().pads[23].used()); // on A08, nothing on B08
+    }
+}
+
 } // namespace
 
 void test_kit_depth() {
@@ -4221,6 +4367,8 @@ int main() {
     test_module_page();
     test_tracks();
     test_step_icons();
+    test_copy_delete_lights();
+    test_keys_pages_without_instrument();
     test_migration();
     test_kit_depth();
     test_looper_pads();
@@ -4233,6 +4381,7 @@ int main() {
     test_slice_hits();
     test_audio_track();
     test_sampling_pad_layout();
+    test_sampling_held_bank();
     test_screen_reader();
     test_speech();
     std::cout << "move-tests: " << checks - failures << " of " << checks << " checks passed\n";

@@ -48,6 +48,10 @@ public:
     // rest come here, then to the track's Play screen under this one.
     // False: not this screen's, so a Trigger may open another.
     virtual bool job(bindings::Job job, const bindings::Use& use) = 0;
+    // A job of Play's rows this screen does itself over Play, where Play's would reach nothing from it
+    // (MelodeeApp::act(), passes_under: the sequence sheet's Delete clears the sequence): its button
+    // stays lit, as the white buttons are where they do something (MelodeeApp::lights()).
+    virtual bool takes(bindings::Job) const { return false; }
     // Every input as it comes, before its jobs: for what a screen shows of
     // controls held (pads down), never to act on.
     virtual void input(const move::Input&) {}

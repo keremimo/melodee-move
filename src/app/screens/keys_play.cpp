@@ -74,6 +74,14 @@ public:
         const Page page = Page(page_of[t]);
         ui::rail(g, "KEYS", track_number(studio), std::to_string(unsigned(page) + 1) + "/" + std::to_string(page_count));
         items(g, {item(0), item(1), item(2), item(3)}, focus);
+        // ARP and CHORD are the track's, not its instrument's: shown before one is loaded too, as turn() sets them.
+        if (page == Page::Arp || page == Page::Chord) {
+            auto note_page = page == Page::Arp ? NotePage::Arp : NotePage::Chord;
+            draw_note_page(g, studio, t, note_page, note_page_right(studio, t, note_page));
+            auto [left, right] = note_page_detail(studio, t, note_page);
+            ui::detail(g, left, right);
+            return;
+        }
         const Sample* sample = studio.keys_sample(t);
         if (!sample) {
             move::draw_text_centred(g, ui::content_x, 22, ui::content_width, "NO INSTRUMENT");
@@ -89,13 +97,6 @@ public:
             move::draw_text(g, ui::width - move::text_width("A D S R"), 11, "A D S R");
             draw_envelope(g, ui::content(21, 28).reduced(3, 0), sound.attack / 100.0f, sound.decay / 100.0f, sound.sustain / 100.0f, sound.release / 100.0f);
             ui::detail(g, "ATT " + std::to_string(sound.attack), "REL " + std::to_string(sound.release));
-            return;
-        }
-        case Page::Arp: case Page::Chord: {
-            auto note_page = page == Page::Arp ? NotePage::Arp : NotePage::Chord;
-            draw_note_page(g, studio, t, note_page, note_page_right(studio, t, note_page));
-            auto [left, right] = note_page_detail(studio, t, note_page);
-            ui::detail(g, left, right);
             return;
         }
         default: break;
@@ -120,6 +121,9 @@ public:
 
     Knob knob(unsigned n) const override {
         const unsigned t = studio.track();
+        // ARP and CHORD: the track's, before an instrument is loaded too (draw(), turn()).
+        if (Page(page_of[t]) == Page::Arp) return note_page_knob(studio, t, NotePage::Arp, n);
+        if (Page(page_of[t]) == Page::Chord) return note_page_knob(studio, t, NotePage::Chord, n);
         const Sample* sample = studio.keys_sample(t);
         if (!sample) return {};
         const auto& sound = studio.current().pads[0];
@@ -174,9 +178,7 @@ public:
             case 7: return {"RELEASE", std::to_string(sound.filter_release), percent(sound.filter_release)};
             default: return {};
             }
-        case Page::Arp: return note_page_knob(studio, t, NotePage::Arp, n);
-        case Page::Chord: return note_page_knob(studio, t, NotePage::Chord, n);
-        default: return {};
+        default: return {}; // ARP and CHORD are above
         }
     }
     std::string knob_owner() const override { return "KEYS"; }
