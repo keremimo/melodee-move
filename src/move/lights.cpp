@@ -115,10 +115,14 @@ uint8_t nearest_colour(Rgb rgb) {
 
 Rgb led_rgb(uint8_t index) { return unpack(led_colours[index & 127]); }
 
-Rgb palette_rgb(uint8_t index) {
-    for (const auto& entry : palette)
-        if (entry.index == index) return unpack(entry.rgb);
-    return {};
+int ring_colour(int palette_index) {
+    switch (palette_index) { // DarkBrown, BurntSienna, Tan, BrightOrange, darkest first
+    case 70: return 124;
+    case 69: return 123;
+    case 4: return 118;
+    case 3: return 120;
+    default: return palette_index;
+    }
 }
 
 Lights::Lights() {

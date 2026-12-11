@@ -118,6 +118,13 @@ void test_pad_fades() {
         unsigned notes = 0;
         for (const auto& piece : got) notes += piece[0] == 0x9f;
         CHECK(notes == 0 && got.size() >= 126 * Lights::sysex_pieces);
+        // Schwung's knob rings: its ambers (knobs 5-8) as whites, none of them off; the rest as they are.
+        for (int amber : {70, 69, 4, 3}) {
+            const Rgb c = led_rgb(uint8_t(ring_colour(amber)));
+            CHECK(c.r && c.r == c.g && c.g == c.b && nearest_colour(c));
+        }
+        CHECK(ring_colour(0) == 0 && ring_colour(122) == 122 && ring_colour(-1) == -1);
+        for (int white : {123, 122}) CHECK(led_rgb(uint8_t(white)).r != 0);
         CHECK(led_rgb(123).r == 0x40 && led_rgb(122).r == 0xcc && led_rgb(0).r == 0 && led_rgb(127).r == 0xff);
     }
     // Fade off again: every pad goes again, by note.

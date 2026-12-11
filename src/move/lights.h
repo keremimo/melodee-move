@@ -37,11 +37,13 @@ constexpr uint8_t white_dim = 16, white_medium = 64, white_bright = 124;
 
 // The closest palette index to `rgb`; black gives 0 (off).
 uint8_t nearest_colour(Rgb rgb);
-// The documented colour of a palette index, black for an undocumented one.
-Rgb palette_rgb(uint8_t index);
 // What every palette index shows, the duplicates and darker rungs too
 // (black for 0 and 117, which are off): what pads fade between.
 Rgb led_rgb(uint8_t index);
+// A knob ring as Schwung's pages light it (its shared knob_leds.mjs: knobs 1-4 in
+// four or five whites by value, 5-8 in four ambers), its ambers as whites: on the
+// Move they look red, which on a knob means it is recorded.
+int ring_colour(int palette_index);
 
 // Requested light state, and what was last sent. Set and update from one
 // thread (the runtime's MIDI thread, in App::lights()). Nothing is sent for

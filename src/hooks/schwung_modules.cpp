@@ -395,7 +395,7 @@ public:
         return screenEvent(in, used);
     }
     // The Move's controls as Schwung's shim hands them to its shadow UI: the jog a relative CC a detent, the click
-    // and Back pressed and let go, a knob a relative CC a detent (knobs 1-6: the page's K1-K3 and their Shift cards).
+    // and Back pressed and let go, a knob a relative CC a detent (all eight).
     // Back used: it went up a layer; unused: Schwung's pages were at their top, and the shell leaves them.
     bool screenEvent(const melodee::ScreenInput& in, bool& used) override {
         std::unique_lock<std::mutex> held(busy, std::try_to_lock);
@@ -635,7 +635,7 @@ private:
         bool any = false;
         const auto& rings = pages->knob_rings();
         for (size_t n = 0; n < rings.size() && n < lights.knobs.size(); ++n)
-            if (rings[n] >= 0) { lights.knobs[n] = rgb(rings[n]); any = true; }
+            if (rings[n] >= 0) { lights.knobs[n] = rgb(move::ring_colour(rings[n])); any = true; }
         const bool keys = pages->pad_blocked();
         if (keys) {
             const auto& pads = pages->pad_colours();
@@ -648,7 +648,7 @@ private:
         lights_any = any;
     }
     static uint32_t rgb(int palette_index) {
-        const auto c = move::palette_rgb(uint8_t(std::clamp(palette_index, 0, 127)));
+        const auto c = move::led_rgb(uint8_t(std::clamp(palette_index, 0, 127))); // every index: Schwung's ramps use the rungs too
         return uint32_t(c.r) << 16 | uint32_t(c.g) << 8 | c.b;
     }
     // Schwung's pages entered anew: its keyboard's pads given back, then its pages start over.
