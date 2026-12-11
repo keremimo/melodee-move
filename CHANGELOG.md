@@ -4,7 +4,7 @@ Melodee for Ableton Move as Schwung's module catalog installs it
 (`melodee-move-module.tar.gz`). A version is `module/module.json`'s;
 `tools/release.sh` builds it and takes its release notes from here.
 
-## 0.7.0 (unreleased)
+## 0.7.0 (2026-12-11)
 
 - Melodee on the Move is now Melodee itself: the same app as on the MPC
   Sample (melodee-sample), its pages drawn for the Move's 128 x 64 screen
@@ -16,8 +16,18 @@ Melodee for Ableton Move as Schwung's module catalog installs it
   track colours included), kits, samples, the browser's lists and the
   settings that have a place here. Nothing there is changed; Melodee's
   files are now in `/data/UserData/melodee-card`. `Carried over.txt` there
-  lists what did not come over (the pad layout, the main volume, the
-  lights' brightness, the Looper's input delay among the settings).
+  lists what did not come over (the pad layout, the lights' brightness,
+  the Looper's input delay among the settings).
+- Loop held works on the whole pattern: Left halves it, Right doubles it,
+  with Shift at half or double speed; Plus and Minus transpose it a
+  semitone, held an octave.
+- Play shows which sixteen steps are in view: the pages beside the steps,
+  "Page 2/4" as they change, Left and Right dark at the ends.
+- Tracks are copied and deleted from their buttons, Session copies a
+  column (Shift + Copy) and clears one (Shift + Delete), and Back held
+  goes to Play from anywhere.
+- A module's own pages use all eight knobs, their rings white and brighter
+  as the value goes up.
 - The web page is Melodee's own, on port 8080: files, uploads and
   plug-ins; it no longer asks Wi-Fi browsers for the screen's code.
 - Quit with Shift + Back, or Power, then LEAVE: the project is saved first.
