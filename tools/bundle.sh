@@ -85,6 +85,8 @@ This build's source:
   https://github.com/$OWNER/ellic-core/tree/${ELLIC_CORE_COMMIT:-unknown}
   The runtime (sample-base):
   https://github.com/$OWNER/sample-base/tree/${SAMPLE_BASE_COMMIT:-unknown}
+  The plug-in screens' kit (sample-plugin-sdk):
+  https://github.com/$OWNER/sample-plugin-sdk/tree/${SAMPLE_PLUGIN_SDK_COMMIT:-unknown}
 
 The third parts and their licences: licenses/THIRD_PARTY.md, licenses/.
 EOF

@@ -43,6 +43,7 @@ MELODEE_MOVE_COMMIT=${MELODEE_MOVE_COMMIT:-$(commit_of .)}
 MELODEE_SAMPLE_COMMIT=${MELODEE_SAMPLE_COMMIT:-$(commit_of "$MS")}
 ELLIC_CORE_COMMIT=${ELLIC_CORE_COMMIT:-$(commit_of "$MS/core")}
 SAMPLE_BASE_COMMIT=${SAMPLE_BASE_COMMIT:-$(commit_of "$MS/base")}
+SAMPLE_PLUGIN_SDK_COMMIT=${SAMPLE_PLUGIN_SDK_COMMIT:-$(commit_of "$MS/sdk/sample-plugin-sdk")}
 MELODEE_MOVE_EPOCH=${MELODEE_MOVE_EPOCH:-$(git log -1 --format=%ct 2> /dev/null || date +%s)}
 echo "melodee-sample: $MELODEE_SAMPLE_COMMIT, ellic-core: $ELLIC_CORE_COMMIT, sample-base: $SAMPLE_BASE_COMMIT"
 docker build --quiet --platform linux/arm64 -t melodee-move-builder tools > /dev/null
@@ -51,4 +52,5 @@ mkdir -p "$CCACHE"
 docker run --rm --platform linux/arm64 -v "$PWD:/work" -v "$MS:/ms:ro" -v "$CCACHE:/ccache" \
     -e MELODEE_MOVE_COMMIT="$MELODEE_MOVE_COMMIT" -e MELODEE_SAMPLE_COMMIT="$MELODEE_SAMPLE_COMMIT" \
     -e ELLIC_CORE_COMMIT="$ELLIC_CORE_COMMIT" -e SAMPLE_BASE_COMMIT="$SAMPLE_BASE_COMMIT" \
+    -e SAMPLE_PLUGIN_SDK_COMMIT="$SAMPLE_PLUGIN_SDK_COMMIT" \
     -e MELODEE_MOVE_EPOCH="$MELODEE_MOVE_EPOCH" melodee-move-builder tools/check.sh "$MODE"

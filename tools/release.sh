@@ -12,7 +12,7 @@
 # The app is melodee-sample's (docs/ONE_MELODEE.md): a commit of it on its
 # origin (MELODEE_SAMPLE_REF, by default origin/main, from the checkout at
 # MELODEE_SAMPLE, by default ../melodee-sample) is exported beside it with
-# its core/ (ellic-core) and base/ (sample-base) at the commits it pins, each
+# its core/ (ellic-core), base/ (sample-base) and sdk/sample-plugin-sdk at the commits it pins, each
 # on its own origin, and its pinned fonts and CLAP headers copied from the
 # checkout's build/deps: they are the release's source too (SOURCE.txt in
 # the asset). The full check (./build.sh) runs there. Left in
@@ -60,6 +60,9 @@ ELLIC_CORE_COMMIT=$(git -C "$CHECKOUT" rev-parse --verify --quiet "$MELODEE_SAMP
 SAMPLE_BASE_COMMIT=$(git -C "$CHECKOUT" rev-parse --verify --quiet "$MELODEE_SAMPLE_COMMIT:base") || die "melodee-sample has no base/ submodule"
 published "$CHECKOUT/core" "$ELLIC_CORE_COMMIT"
 published "$CHECKOUT/base" "$SAMPLE_BASE_COMMIT"
+SDK=sdk/sample-plugin-sdk
+SAMPLE_PLUGIN_SDK_COMMIT=$(git -C "$CHECKOUT" rev-parse --verify --quiet "$MELODEE_SAMPLE_COMMIT:$SDK") || die "melodee-sample has no $SDK submodule"
+published "$CHECKOUT/$SDK" "$SAMPLE_PLUGIN_SDK_COMMIT"
 [ -d "$CHECKOUT/build/deps/fonts" ] && [ -d "$CHECKOUT/build/deps/clap" ] || die "melodee-sample's fonts and CLAP headers are not fetched (its tools/dependencies.py)"
 EPOCH=$(git log -1 --format=%ct "$COMMIT")
 
@@ -74,13 +77,15 @@ if [ -d build/deps ]; then
     cp -Rc build/deps "$OUT/src/build/" 2> /dev/null || cp -R build/deps "$OUT/src/build/"
 fi
 MELODEE_SAMPLE=$(pwd)/$OUT/melodee-sample
-mkdir -p "$MELODEE_SAMPLE/core" "$MELODEE_SAMPLE/base" "$MELODEE_SAMPLE/build/deps"
+mkdir -p "$MELODEE_SAMPLE/core" "$MELODEE_SAMPLE/base" "$MELODEE_SAMPLE/$SDK" "$MELODEE_SAMPLE/build/deps"
 git -C "$CHECKOUT" archive "$MELODEE_SAMPLE_COMMIT" | tar -x -C "$MELODEE_SAMPLE"
 git -C "$CHECKOUT/core" archive "$ELLIC_CORE_COMMIT" | tar -x -C "$MELODEE_SAMPLE/core"
 git -C "$CHECKOUT/base" archive "$SAMPLE_BASE_COMMIT" | tar -x -C "$MELODEE_SAMPLE/base"
+git -C "$CHECKOUT/$SDK" archive "$SAMPLE_PLUGIN_SDK_COMMIT" | tar -x -C "$MELODEE_SAMPLE/$SDK"
 cp -R "$CHECKOUT/build/deps/fonts" "$CHECKOUT/build/deps/clap" "$MELODEE_SAMPLE/build/deps/"
 (cd "$OUT/src" && MELODEE_SAMPLE="$MELODEE_SAMPLE" MELODEE_MOVE_COMMIT="$COMMIT" MELODEE_SAMPLE_COMMIT="$MELODEE_SAMPLE_COMMIT" \
-    ELLIC_CORE_COMMIT="$ELLIC_CORE_COMMIT" SAMPLE_BASE_COMMIT="$SAMPLE_BASE_COMMIT" MELODEE_MOVE_EPOCH="$EPOCH" ./build.sh)
+    ELLIC_CORE_COMMIT="$ELLIC_CORE_COMMIT" SAMPLE_BASE_COMMIT="$SAMPLE_BASE_COMMIT" SAMPLE_PLUGIN_SDK_COMMIT="$SAMPLE_PLUGIN_SDK_COMMIT" \
+    MELODEE_MOVE_EPOCH="$EPOCH" ./build.sh)
 
 cp "$OUT/src/dist/$ASSET" "$OUT/"
 SHA256=$(shasum -a 256 "$OUT/$ASSET" | cut -d' ' -f1)
