@@ -1,5 +1,11 @@
 # Melodee on the Move
 
+> **Before the switch.** This page describes melodee-move's own app, which
+> the Move ran until 2026-11-30 (ONE_MELODEE.md, phase 5); the Move now runs
+> melodee-sample's app, whose own docs describe it. Kept for what it says of
+> the Move and of the earlier app's choices; `src/app` and `src/ui` paths
+> name code git history keeps.
+
 Melodee, the groovebox by Kerem Kiliç (Ellic Studio), on the Ableton Move:
 its sampler and Chop on the 32 pads, sixteen tracks of kits, Schwung's synths,
 audio and MIDI, a sequencer, a mixer with sends and buses, Song and a Looper.
@@ -19,10 +25,9 @@ in the source has every control.
 - **Shift + Back**: back to Move, also when the Move started in Melodee.
   Save your Set before starting Melodee, as for any quit of Move.
 - **Power button**: Melodee asks **SHUT DOWN?**, with the battery's charge
-  beside it. Push the jogwheel to turn the Move off, saving first when
-  AUTOSAVE is on (with it off the project stays as you last saved it, and
-  the question says CHANGES NOT SAVED); **Back** keeps it on. Held for ten
-  seconds, the button turns the Move off at once, unsaved.
+  beside it. Push the jogwheel to save and turn the Move off; **Back** keeps
+  it on. Held for ten seconds, the button turns the Move off at once,
+  unsaved.
 - **Volume knob**: the volume, kept from one start to the next.
 
 ## The web page
@@ -34,9 +39,8 @@ Open **http://move.local:8080** on a computer joined to the Move.
   then type the six digits the Move's screen shows. **Back** on the Move
   refuses, and that browser waits five minutes before it may ask again. The
   browser stays paired until Melodee stops.
-- **Setup (Shift + Step 2) > WEB PAGE** shows where the page is: the USB
-  address (open at once), the Wi-Fi one, the port, and while a Wi-Fi
-  browser waits, the code to type there. Back closes it.
+- **Setup (Shift + Step 2) > WEB PAGE** shows the page's addresses: the
+  USB one, the Wi-Fi one, and the port. Back closes it.
 
 The page has three tabs. **Screen** mirrors the Move's screen live.
 **Files** is Melodee's folder on the Move (`/data/UserData/Melodee`): play,
@@ -44,108 +48,37 @@ download, upload, rename and delete samples and projects. **Guide** is this.
 
 ## Where things are
 
-Hold **Shift**: the steps with a job light. Places dim, the one open
-bright; switches (metronome, 16 Pitches, Full Velocity, Repeat) bright while
-on; Steps 14-16 in the track's colour. Shift + a step opens it; the same
-again closes it.
+Hold **Shift**: the steps with a job light. Shift + a step opens it.
 
 - **Step 1** Projects (the Set Overview), **Step 2** Setup, **Step 3**
   Workflow (quantize, count-in, metronome, time signature).
-- **Step 4** the **Mixer**; again for Knob FX, Pad FX and Flex Beat, and
-  once more from Flex Beat out of the Mixer (Back leaves too).
+- **Step 4** the **Mixer**; again for Knob FX, Pad FX and Flex Beat.
 - **Step 5** Tempo (the steps tap it), **Step 6** the metronome, **Step 7**
   swing.
 - **Step 8** **16 Pitches** on a kit.
 - **Step 9** **Keys & Scale**: the key, the scale and how the pads lay out
   notes.
 - **Step 10** Full Velocity, **Step 11** Note Repeat and the arpeggiator.
-  The arp has one rate, the same here and on a track's ARP page, and is
-  never on with Note Repeat: turning one on turns the other off.
 - **Step 12** the **Looper**, **Step 13** **Song**.
 - **Step 14** the track's next empty pattern, **Step 15** doubles the
   pattern, **Step 16** quantizes it.
-- **Shift + Loop**: Melodee's sequencer pages (Pattern, Entry, Roll, Motion,
-  MOD, Macros, Feel, Follow, and on a kit Lane, where Euclid is);
-  **Shift + turn** the page.
+- **Shift + Loop**: Melodee's sequencer pages (Pattern, Roll, Motion, MOD,
+  Macros, Feel, Follow, Lane, Euclid); **Shift + turn** the page.
 - **Note/Session** switches the pads between playing and the patterns grid;
   **Shift + Note/Session** shows all sixteen tracks.
-
-## Undo and getting out
-
-- **Undo** takes back the last change and names it (`UNDO TUNE A05`);
-  **Shift + Undo** redoes. **Hold Undo** for the list of changes, with
-  their track and age: go back or forward to any one.
-- Opening another project starts its undo list afresh: the one before is
-  gone.
-- **Back** goes up a level: out of a menu, a browser or a sheet, back to
-  where you opened it from. **Hold Back** to go straight to Play from any
-  depth. On the projects (Shift + Step 1), Back opens the project picked as
-  you let go; held, it goes to Play opening nothing.
-- **Double-press Shift** to lock it: its light blinks until you press it
-  again. Shift + a step or a knob then needs one hand; Back and Play stay
-  themselves, and a kit's pads still play.
-- **Copy + a pad, then another pad** copies (a kit pad's sound, a pattern,
-  a project) while Copy is held: let Copy go first and nothing is copied.
-- **Delete + a pad** on a kit goes in stages: the pad's notes in the
-  pattern first; a pad with no notes is emptied; an empty pad closes the
-  gap, the pads after it moving down one. On the projects, Delete + a pad
-  asks first and the same pad again deletes.
 
 ## Tracks
 
 The four track buttons are the four tracks of the bank in view. **Hold a
 track button and press a step** to pick any of the sixteen; an empty one
 offers a new track: a **kit**, a **synth** (a Schwung module), a
-**keygroup** (SFZ and other instruments), **MIDI** or **audio**. **Shift + a track button** is its options: colour, name, MIDI in and out.
-
-- **Copy + a track button, then another**: the first track copied onto the
-  second; onto one in use it asks, and that button again (or the push)
-  says yes. **Copy + a step, then another** does the same while a track
-  button is held, on the sixteen tracks (Shift + Note/Session) or on the
-  Mixer.
-- **Delete + a track button**: asks to delete that track; the same button
-  again (or the push) says yes, any other no. **Delete + a step** too, as
-  above.
-- **Move a track**: hold a track button (or open the sixteen), hold **Shift
-  + Copy**, press its step, then the step where it goes; a track there
-  trades places.
-- **Mute + a track button** mutes it, **Shift + Mute + a track button**
-  solos it. **Shift + Mute** on its own lets the solos go when anything is
-  soloed (a track, a submix, a kit pad), and every mute when nothing is.
-
-## Session
-
-**Note/Session** shows the patterns grid: a row of pads a track of the bank
-in view, a column a pattern number, eight at a time (**Left / Right**; **Plus
-/ Minus** the bank of tracks).
-
-- **A pad** launches that track's pattern (the next bar while playing;
-  stopped, the transport starts with it). The playing one's pad again
-  turns the track off from the next bar.
-- **Slide a scene**: hold a pad and press pads in other rows; each launches
-  as if pressed alone.
-- **Chain**: hold a pad and press more of the same row; each plays once,
-  then round again.
-- **Copy** duplicates the selected pattern into the track's next empty
-  one; **Delete** clears it. **Copy + a pad, then another** copies that
-  pattern there; **Delete + a pad** clears it.
-- **Shift + Copy** copies the selected column (every track's pattern of
-  it, and its sequence) into the next empty column; **Shift + Delete**
-  clears the column.
-- **Push the jogwheel** for the column's sequence sheet: knob 1 its tempo,
-  2 its name, 3 its colour; **Capture** keeps what every track is on now,
-  **Delete** clears it, pads of other columns chain sequences, **push**
-  launches it.
+**keygroup** (SFZ and other instruments), **MIDI** or **audio**. **Shift + a track button** is its options: colour, MIDI in and out.
 
 The jogwheel walks the selected track's items, as the Move's Device View
 does: the track, its sound (a kit's last pad, a synth's module), then its
 effects and `+`. The eight knobs follow the item in focus. **Push the
-jogwheel** to open that item's browser; on a synth's module or a Schwung
-effect the push goes into its pages, and its presets are in its Sections.
-**Shift + turn** for a kit pad's pages (TRIM, LAYERS, TUNE, AMP ENV, PLAY,
-CLOUD, MIX, FILTER, KIT FILT); on an effect it moves the effect along the
-chain. **Shift + push** on a Schwung effect swaps it, on Melodee's effects
-opens their options.
+jogwheel** to open that item's browser; **Shift + turn** for a kit pad's
+pages (TRIM, LAYERS, TUNE, AMP ENV, PLAY, CLOUD, MIX, FILTER, KIT FILT).
 
 ## Kits
 
@@ -153,16 +86,12 @@ A kit has 128 pads in eight banks, **A** to **H**, 32 of them on the pads at
 once.
 
 - **Plus / Minus** move the pads 16 at a time through the banks; **Shift +
-  Plus / Minus** four pads at a time. They work with **Copy** held too, to
-  copy a pad into another bank.
+  Plus / Minus** four pads at a time.
 - **Shift + a pad** picks it without playing it.
 - **Hold a pad and turn the Volume knob** for its level.
 - **Mute + a pad** mutes it, **Shift + Mute + a pad** solos it, **Copy + a
   pad, then another** copies its sound, **Delete + a pad** clears its notes
-  (again: empties it). **Shift + Delete + an empty pad** closes the gap: the
-  pads after it move down one, with their notes.
-- With the pad in focus in the Device View, **Mute + push** mutes it and
-  **Delete + push** empties its sound, its notes kept.
+  (again: empties it).
 
 ## Loading samples and kits
 
@@ -188,8 +117,6 @@ user data.
 
 **Hold Shift in the browser** for its options:
 
-- **STAR / UNSTAR**: the file under the cursor (first, so a Shift + push
-  that is slow still stars).
 - **SAVE KIT**: the whole kit, all eight banks with their effects, as
   `Melodee/Kits/<name>.mldp`. It lists as KIT; push it to load it back.
 - **SAVE BANK A**, **SAVE BANK B**: the 16 pads of one bank in view, as
@@ -240,14 +167,14 @@ Move's rows of eight or as two MPC 4x4 banks side by side.
   the step (a step lock; the steps it covers light red); **the Volume
   knob** sets its velocity, **the jogwheel** its length, **Plus / Minus**
   transposes it, **Left / Right** nudges it, **another step** stretches it
-  up to there. **Delete + a step** clears it, held or not.
+  up to there.
 - **Hold a step and push the jogwheel**: the knobs become TRIG (chance,
   condition, ratchet, ramps, accent, slide, tie); push again for the locks.
 - **Delete + touch a knob** clears its locks; **Mute + touch** turns them
   off and on.
 - **Copy + a step, then another** copies it.
-- **Rec** records what you play (a bar's count-in from stopped); the whole
-  take is one undo step. **Capture** keeps what you played without Rec.
+- **Rec** records what you play (a bar's count-in from stopped);
+  **Capture** keeps what you played without Rec.
 
 ## Loops and lengths
 
@@ -258,26 +185,7 @@ Move's rows of eight or as two MPC 4x4 banks side by side.
 - **Tap Loop** for Loop Mode: the steps are bars. Press one to see it, **hold
   one and press another** to loop those bars, **press one twice** for a
   one-bar loop.
-- **Left / Right** move through the pattern a page of 16 steps at a time (a
-  bar of 4/4 at sixteenths).
-- In Loop Mode, **hold a bar** and use **Plus / Minus** (long: an octave),
-  **Left / Right** (long: a whole step; with Shift, finely), the jogwheel or
-  the Volume knob on its notes; **Delete + a bar** clears it.
-
-## Halve, double, transpose a pattern
-
-On a Play screen or in Loop Mode, **hold Loop** and:
-
-- **Left** halves the pattern (its first half), **Right** doubles it (the
-  notes repeated, as Shift + Step 15). The screen says how many bars.
-- **Shift + Left** plays it at half speed: twice as long, the notes twice
-  as far apart, none lost. **Shift + Right** at double speed: the notes
-  twice as close, the pattern half as long. At 128 bars Melodee says so and
-  leaves it.
-- **Plus / Minus** transpose every note a semitone; held, an octave.
-
-Each is one undo step. The same jobs are on the Pattern page's push (Shift +
-Loop, then push the jogwheel).
+- **Left / Right** move through the pattern's bars.
 
 ## Time-stretch
 
@@ -294,9 +202,8 @@ An audio track plays a recording, a **take**, for each pattern.
 
 - **Push the jogwheel** for the browser: **a sound file pushed there becomes
   the playing pattern's take**. Melodee finds its tempo, sets the pattern to
-  its whole bars and turns WARP on, so it follows the project's tempo (a file
-  whose tempo it cannot find plays at its own speed, WARP off, over the bars it
-  needs). Undo brings back the take before it.
+  its whole bars and turns WARP on, so it follows the project's tempo. Undo
+  brings back the take before it.
 - **Sampling** opens its INPUT (source, monitor, gain); **Rec** arms it and
   the next pass of the pattern is recorded.
 - **Knobs 1-6** are the take's CLIP: level, start, end, fades, reverse.
@@ -310,8 +217,7 @@ An audio track plays a recording, a **take**, for each pattern.
   Reverse, Trim, Normalize and Save.
 - In Chop the pads play the slices; **the jogwheel** sets how many,
   **knobs 1 and 2** the slice's start and end, **knob 3** the chop type;
-  **push** places the slices on pads; **Shift + a pad** splits that slice
-  in two.
+  **push** places the slices on pads.
 
 ## Mixer, sends and buses
 
@@ -319,9 +225,7 @@ An audio track plays a recording, a **take**, for each pattern.
 Right** for 1-8, 9-16 and the submixes S1-S8. **Turn the jogwheel** to
 change what the knobs set:
 
-- **LEVEL** and **PAN**. **Push the jogwheel** on them to open the selected
-  track's effects (a kit or a synth track; on other tracks the push does
-  nothing).
+- **LEVEL** and **PAN**.
 - **SEND A** to **SEND D**: how much of each track goes to the four FX
   buses. **Push the jogwheel on a SEND page** to open that bus's chain: its
   RETURN level first, then `+` to add effects (reverb, delay ...).
@@ -331,9 +235,7 @@ change what the knobs set:
 - **A track's OUTPUT** (the track item in the Device View) sends it to a
   submix, S1-S8, with its own chain.
 - **The steps** select a track; **Mute + a step** mutes, **Shift + Mute + a
-  step** solos, **Copy + a step, then another** copies a track, **Delete +
-  a step** asks to delete one. **A track button** selects that track too;
-  the Mixer stays open.
+  step** solos.
 
 A track's own effects are in its Device View: turn the jogwheel past its
 sound to `+` and push.
@@ -343,14 +245,8 @@ sound to `+` and push.
 - **Shift + Step 13**, Song: the bank's four tracks as lanes, a row each,
   eight bars on the pads. Push on empty time to place a pattern; **Rec**
   writes the patterns you launch as clips. **Sampling** on Song exports a
-  mixdown, stems, MIDI, an MPC 3 project or an Ableton Live Set.
-- **Markers** on Song: **Shift + push** puts one at the cursor (on one,
-  its next name); **Shift + turn** steps the name under the cursor either
-  way; **Delete + push** removes it. **Shift + Left / Right** jump between
-  them.
-- **Shift + Step 12**, the Looper: a pad row a loop, L1 the top row. **To
-  clear a loop**, hold its clear pad (the row's fourth) or hold **Delete**
-  and press any pad of its row.
+  mixdown, stems, MIDI or an MPC 3 project.
+- **Shift + Step 12**, the Looper: a pad row a loop, L1 the top row.
 
 ## Saving
 

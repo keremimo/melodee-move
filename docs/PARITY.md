@@ -1,5 +1,12 @@
 # Melodee on the Move: feature parity
 
+Since the switch (2026-11-30, [ONE_MELODEE.md](ONE_MELODEE.md), phase 5) the
+Move runs melodee-sample's app itself, so a row's feature is the MPC's own,
+on the Move's controls through melodee-sample's Move layer; the Move
+controls cells and MOVE_CONTROLS.md are that layer's map. The rows were
+written for melodee-move's own app before the switch; "The switch on a
+Move", at the end, is the pass over them on the one app.
+
 Every feature of Melodee on the MPC Sample (melodee-sample) as a row: where
 it stands on the Move, the Move controls that will carry it, and a box to
 tick. Each wave-2 session takes the rows of its area as its to-do list.
@@ -147,7 +154,7 @@ Kerem has checked it there. `n/a` rows have no box.
 | **Accent, Slide, Tie**: about 4 dB louder; a glide of 60 ms; legato; CC 84 and CC 68 to synths (MELODEE.md › Sequencing, Roll) | done | a step held + push: TRIG, knobs 6-8 | [ ] |
 | **Step Edit, STEPS**: the 16 steps of a bar for one pad or note, lit by velocity, the playhead; Tie and Insert (MELODEE.md › Sequencing, Step Edit) | done | the Move's steps: a bar of the last pad's lane (a kit) or of the notes, the playhead green; Left / Right the bar; TIE on TRIG; Insert on Roll's push | [ ] |
 | **Step Edit, PLAY**: pads write at the caret; REST, ERASE; length, velocity, chance (MELODEE.md › Sequencing, Step Edit) | done | SEQ pages' ENTRY: pads write at the caret (the wheel), push a rest, Delete back; knobs length, velocity, chance | [ ] |
-| **Parameter locks**: hold a step, turn a knob (MELODEE.md › Sequencing, Step Edit) | done | a step held + a knob (the Move's per-step automation): a kit pad's values, a keygroup's sound's (its PLAY, AMP ENV and FILTER knobs), a MIDI track's CC slots and the mix's lanes (level, pan, sends, the track's and the master's effects, the returns). A Schwung module's own parameters take none, as Melodee's plug-ins take none (MELODEE.md › Plug-ins, Not yet): the modules are the Move's plug-ins | [ ] |
+| **Parameter locks**: hold a step, turn a knob (MELODEE.md › Sequencing, Step Edit) | done | a step held + a knob (the Move's per-step automation): a kit pad's values and the mix's lanes (level, pan, sends, the track's and the master's effects, the returns). A Schwung module's own parameters take none, as Melodee's plug-ins take none (MELODEE.md › Plug-ins, Not yet): the modules are the Move's plug-ins | [ ] |
 | **Lane length**: a kit pad's lane loops on its own, polymeter (LANE) (MELODEE.md › Sequencing, Step Edit) | done | SEQ pages' LANE: knob 1 | [ ] |
 | **Euclid**: hits, steps 1-64, rotation on a lane (EUCL) (MELODEE.md › Sequencing, Step Edit) | done | SEQ pages' LANE: knobs 2-4, push lays it | [ ] |
 | **Spare steps**: a step written past the end makes the pattern longer (MELODEE.md › Sequencing, Step Edit) | done | Right past the last bar, then a step | [ ] |
@@ -155,7 +162,7 @@ Kerem has checked it there. `n/a` rows have no box.
 | **Roll marks and jobs**: mark notes; move by Q or a row, mute, ratchet, velocities and ramp, pull to the grid, octave; split, legato, reverse, the arp as notes, loop the bars in view (MELODEE.md › Sequencing, Roll) | done | SEQ pages' ROLL: push, the jobs (marks, mute, pull to grid, legato, split, reverse, arp as notes, loop the bar, ramps, insert); knobs move by Q (MOV) or a row (KEY), octave, ratchet | [ ] |
 | **Copy notes**: marked notes pasted at the cursor; a key's notes onto another; a step onto another (MELODEE.md › Across every page, Copy) | done | Roll: Copy the marked notes, Copy again pastes at the focus; MARK THE KEY then KEY moves a key's notes; Copy + a step, then a step | [ ] |
 | **Erase notes**: a pad's notes while playing, a key's notes, the note in focus (MELODEE.md › Across every page, Erase) | done | Delete + pad (a kit); Roll: MARK THE KEY, Delete; Delete on Roll the note in focus | [ ] |
-| **Motion**: knob moves recorded in each pattern, 8192 points, lanes reset at the pattern's start; a lane cleared (MELODEE.md › Sequencing, Motion) | done | Rec + knob turns (14.2) on a kit's pages, a keygroup's PLAY, AMP ENV and FILTER, a MIDI track's CC pages, the mix (Mix in Motion) and the track's level; Delete + knob touch clears, Mute + touch off and on; SEQ pages' MOTION. A Schwung module's own parameters take none, as Melodee's plug-in parameters take none (MELODEE.md › Plug-ins, Not yet) | [ ] |
+| **Motion**: knob moves recorded in each pattern, 8192 points, lanes reset at the pattern's start; a lane cleared (MELODEE.md › Sequencing, Motion) | done | Rec + knob turns (14.2) on a kit's pages, the mix (Mix in Motion) and the track's level; Delete + knob touch clears, Mute + touch off and on; SEQ pages' MOTION. A Schwung module's own parameters take none, as Melodee's plug-in parameters take none (MELODEE.md › Plug-ins, Not yet) | [ ] |
 | **Mix in Motion**: level, pan, sends, master chain and returns recorded (MELODEE.md › Sequencing) | done | Rec + the selected track's level, pan and sends A-D (track button + Volume knob, the Mixer's VOL, PAN, SNDA-SNDD, the Device View's track item), its chain's effects (the Device View), the master chain's (the Mixer's MAIN, push) and the returns (MAIN's knobs 1-4, a bus chain's RETURN): lanes of the selected track's pattern; another track's knob on the Mixer writes none | [ ] |
 | **MOD**: eight modulators, an LFO (seven shapes, free or synced) or a follower, up to four lanes each (MODS) (MELODEE.md › Sequencing) | done | SEQ pages' MOD: the wheel the modulator, knobs kind, shape, rate, sync, depth, target, low, high; push the target slot | [ ] |
 | **Macros**: eight, each one knob over up to eight lanes (MACR) (MELODEE.md › Sequencing, MOD) | done | SEQ pages' MACROS: a knob each; push: the lanes the last one moves | [ ] |
@@ -188,10 +195,10 @@ Kerem has checked it there. `n/a` rows have no box.
 | **Deep freeze**: the track's plug-ins unloaded too; thawing restores their state (MELODEE.md › Print and freeze) | done | PRINT: DEEP FREEZE (the wheel); the module let go once the print plays, thawed as it was | [ ] |
 | **Unfreeze and edit**: at once, prints kept; an edit asks first; unchanged patterns keep their prints (MELODEE.md › Print and freeze) | done | PRINT: UNFREEZE; an edit on a frozen track asks UNFREEZE TRACK N?; unchanged patterns keep their prints | [ ] |
 | **Print host**: faster than real time on a spare core, lowest priority, into `<project> Prints` (MELODEE.md › Print and freeze) | done | automatic: SCHED_IDLE on the last core, a second instance of the module, into `<project> Prints` | [ ] |
-| **Auto sample a plug-in** into an MPC keygroup program (`.xpm`, `.xty`) on a new keygroup track (MELODEE.md › Print and freeze, Auto sample) | done | AUTO SAMPLE, the last row of a module track's Module page (the last of its pages): the .xpm and its WAVs in Melodee/Samples/Keygroups. The .xty (MPC 3's track file) is not written on the Move: Melodee's writer (shell/mpc3_export) needs its sample library | [ ] |
+| **Auto sample a plug-in** into an MPC keygroup program (`.xpm`, `.xty`) on a new keygroup track (MELODEE.md › Print and freeze, Auto sample) | done | AUTO SAMPLE, the last row of a module track's menu (Shift + push): the .xpm and its WAVs in Melodee/Samples/Keygroups. The .xty (MPC 3's track file) is not written on the Move: Melodee's writer (shell/mpc3_export) needs its sample library | [ ] |
 | **Auto sample check**: drums, mono and glide, accent, velocity layers, takes, splits, sustain and loops, release fit (MELODEE.md › Print and freeze) | done | automatic: drums, mono and glide, accent and velocity layers, takes, sustain and loops, hold, release fit; a split (two sounds side by side) is not found yet: such a module samples as one sound | [ ] |
-| **AUTO SAMPLE sheet**: KEYS (low, high, step), NOTE (layers, hold, tail), SOUND (tap, loop, level) (MELODEE.md › Print and freeze) | done | knobs 1-8 LOW, HIGH, STEP, LAYERS, HOLD, TAIL, TAP, LOOP; Shift + turn: LEVEL (on a MIDI track the INPUT and its meter too); push samples, Back stops | [ ] |
-| **Auto sample an external instrument** on a MIDI track, heard at the input (MELODEE.md › Print and freeze, External instruments) | done | AUTO SAMPLE, the row of a MIDI track's last page, INSTRUMENT (Kerem, 2026-12-09): the same sheet, check and program as a module's. Melodee's external note source (engine/external_notes.h) through the Move's auto sampler (app/auto_sampler.h LiveSource): its notes on the track's port and channel, sent by the MIDI thread as the engine's input ring (Audio Recall's) reaches their frame, the input's silence and a note's delay measured first, each note cut to where its sound starts; heard at the track's INPUT (AUDIO's L, R or L+R; NONE takes L+R). The transport stopped first, Play or leaving the sheet stops it; nothing heard says so (NO SOUND AT INPUT, INPUT NOT QUIET, a key that clips) and makes no samples. Tested with an instrument made up in the tests, not yet with one on the line in | [ ] |
+| **AUTO SAMPLE sheet**: KEYS (low, high, step), NOTE (layers, hold, tail), SOUND (tap, loop, level) (MELODEE.md › Print and freeze) | done | knobs 1-8 LOW, HIGH, STEP, LAYERS, HOLD, TAIL, TAP, LOOP; Shift + turn: LEVEL; push samples, Back stops | [ ] |
+| **Auto sample an external instrument** on a MIDI track, heard at the input (MELODEE.md › Print and freeze, External instruments) | instruments | not yet: MIDI out on cable 2 and the engine's input ring (Audio Recall's) are there now, but Melodee's external path is its own note source (engine/external_notes.h: the input's silence and the note's delay measured, each note cut to where its sound starts, posted notes sent by the MIDI thread as the ring reaches them), which the Move's auto sampler (a module's instance rendered faster than real time, app/auto_sampler.h NoteSource) does not take yet; then a check with an instrument on the line in | [ ] |
 | **Keygroup glide**: Mono, portamento, Legato, Mono Retrig (MELODEE.md › Print and freeze, Keygroup glide) | done | automatic: an MPC program's Mono, Portamento, Legato and Mono Retrig reach Melodee's sampler | [ ] |
 | **Delete from storage**: a file, folder, program or plug-in; what the project plays is refused (MELODEE.md › Print and freeze, Deleting) | done | Delete on the Load page, asked first; in Melodee's folder and the Move's User Library (Kerem), never the Core Library; a program with its `_[TrackData]`; plug-ins are Schwung's | [ ] |
 
@@ -335,7 +342,7 @@ Kerem has checked it there. `n/a` rows have no box.
 | **MPC Sample projects** `.xpj` opened as a copy (MELODEE.md › Project and system) | done | listed on the pads, opened as a copy (Melodee's importer, compiled unchanged), saved as a .mldp beside it, the .xpj untouched; tested with an MPC Sample project as Melodee's own tests write one (projects-tests) | [ ] |
 | **MPC 3 projects** opened, keygroup and audio tracks too (guide/projects-and-files.md) | done | as the MPC Sample's (the same importer); a keygroup track opens as a keygroup track (projects-tests: an MPC 3 project with one), audio tracks as sampling's | [ ] |
 | **SD card access**: the card lent to a computer (MELODEE.md › Project and system) | n/a | no card; the web page's Files tab reaches the Move's storage | — |
-| **Settings**: eight doors, a short list each; Reset Factory Settings (MELODEE.md › Project and system) | done | Shift + Step 2, the Move's Setup: doors PADS, LIGHTS (and move-midi's MIDI, SYNC), WEB PAGE (where the web page is, a Wi-Fi browser's code); the wheel the row, push edits; Reset Factory Settings left out: the Move's own is Ableton's, Melodee's settings are few | [ ] |
+| **Settings**: eight doors, a short list each; Reset Factory Settings (MELODEE.md › Project and system) | done | Shift + Step 2, the Move's Setup: doors PADS, LIGHTS (and move-midi's MIDI, SYNC, move-web's WEB PAGE); the wheel the row, push edits; Reset Factory Settings left out: the Move's own is Ableton's, Melodee's settings are few | [ ] |
 | **PADS settings**: pad response (soft, medium, hard, full level), pad pressure on / off, Double Seq (MELODEE.md › Project and system) | done | Setup > PADS: response (soft, medium, hard, full level), pressure on / off; Double Seq's copy is the sequencer's | [ ] |
 | **KNOBS settings**: takeover (MELODEE.md › Project and system) | n/a | relative knobs have nothing to pick up | — |
 | **SCREEN settings**: palette, fonts, brightness, the place bar's place (MELODEE.md › Project and system; guide/settings.md) | n/a | a one-bit screen with one font (UI.md) | — |
@@ -446,7 +453,7 @@ Kerem has checked it there. `n/a` rows have no box.
 
 | Feature | Status | Move controls | ✓ |
 | --- | --- | --- | --- |
-| **The page at melodee.local**, named by Melodee's own mDNS (MELODEE.md › Web page) | done | http://move.local:8080 from a computer on the USB-C cable (or Wi-Fi, with a code): the Move's own name (Ableton's mDNS); Melodee adds no second name. Setup > WEB PAGE shows the addresses | [ ] |
+| **The page at melodee.local**, named by Melodee's own mDNS (MELODEE.md › Web page) | done | http://move.local:8080 from a computer on the USB-C cable (or Wi-Fi, with a code): the Move's own name (Ableton's mDNS); Melodee adds no second name. Shift + Capture shows the addresses | [ ] |
 | **Port 80**: the stock web server stopped while Melodee runs and started again after (MELODEE.md › Web page) | n/a | port 80 stays Ableton's MoveWebService, which runs on while Ableton's app is stopped (its own init script); Schwung has 7700 and 7681; Melodee takes 8080, or 8081-8089 if busy (Kerem, 2026-11-20) | — |
 | **Device tab**: the version, free space, the plug-ins (MELODEE.md › Web page) | done | the page's cards: Melodee's version, the storage free, the connection (USB, Wi-Fi paired); plug-ins are Schwung's modules, listed by Schwung's manager | [ ] |
 | **Update** from a signed release zip (MELODEE.md › Web page) | schwung | no update of its own: Schwung installs and updates melodee-move as one of its tools (Kerem, 2026-11-20) | [ ] |
@@ -550,3 +557,84 @@ tempo) touches, and where each stands now.
 | **Undo, Shift + Undo** | undo, redo (20) | the same, every step named; held, the undo list | done | [ ] |
 | **Capture** | the last notes played into a clip (14.3) | Melodee's Recall of notes; Shift + Capture clears it | done | [ ] |
 | **Sample** ("Sampling") | Sampling mode (15.1) | Melodee's Sample Record (a pad records onto itself), Audio Recall on Shift + Sampling; an audio track's INPUT | done | [ ] |
+
+# The switch on a Move
+
+The one app (`./build.sh`, version 0.7.0) on Kerem's Move, 2026-11-30:
+Ableton's firmware, Schwung 1.9, over SSH as root (`tools/run-stock.sh`,
+the card a scratch folder, `/data/UserData/melodee-pass`; the Move's own
+app stopped for the run and started again after). Then, on Kerem's word,
+it replaced the installed Melodee 0.4.0 (Tools > Melodee, its boot target
+kept, power-on still Schwung's; 0.4.0's folder copied to
+`/data/UserData/melodee-move-tool-0.4.0` to go back to). Its card,
+`/data/UserData/melodee-card`, is made on its first start, which carries the
+real data over.
+
+## Checked by script (`ctl move ...`, the status line, screen grabs)
+
+| What | Seen |
+| --- | --- |
+| The earlier Melodee's data carried over | 1 project, 9 files, 2 Schwung module states, 2 chops (onto copies in `Melodee/Samples/Chopped`); `/data/UserData/Melodee` unchanged |
+| The carried project opens | 85 BPM, its kits (track 3's 24 notes), Webstream and Melodee Modules on tracks 2 and 4 as the MOVE kind, both ready; Webstream's own page drawn by Schwung's code |
+| Timing | 5 late blocks in 144,700 (420 s), all in the first seconds (start, the project loading); none in six minutes after, playing or not; the render at most 8 % of a block; nothing dropped |
+| The Move's own lights | shown, the steps lit, pads lit by the kit |
+| The Move layer | Play, Shift + Step 5 Tempo, Back, Note/Session to the patterns, Row 2-3 select tracks, Shift + Step 13 Song, Shift + Step 1 the Set Overview, Shift + Step 2 Setup; no control without a job (`melodee_move_missing=0`) |
+| The screens | Stage (a kit's waveform, A01), Tempo, Session, a module's page, Song, the Set Overview, Setup at 128 x 64 (`.local/pass/*.png`, not committed) |
+| The web page | http://move.local:8080 (Ableton's Move Manager keeps port 80): the card, the carried project listed |
+| The screen reader | Schwung's sidecar found; Schwung's setting off, so nothing said |
+
+## For hands and ears (Kerem)
+
+1. Tools > **Melodee**: the first start carries `/data/UserData/Melodee`
+   over to `/data/UserData/melodee-card`; read `Melodee/Carried over.txt`
+   there (the web page shows it).
+2. Pads on a kit track: the sound at once (the direct path counts in
+   `ctl status`'s `melodee_move_direct`; presses over the control channel do
+   not take that path). Pressure, velocity, 16 Pitches, Keys & Scale.
+3. The level: the carried project played quietly (output peak 0.002). The
+   main volume is kept in the settings (`main_volume=`, 0-127) and carried
+   from the earlier Melodee's `volume` (a first carry only: one done before
+   this kept the default, 106). Touch the Volume knob: the main meter and
+   the volume; stop and start: as loud as before.
+4. The lights: the palette's look, Setup's pad fade; not done yet: the Set
+   Overview's pads, the browser's pulse, some knob rings, a brightness
+   setting.
+5. Shift + Back: back to Move, the project saved first (fixed in this
+   phase; before, nothing left the app but Power).
+6. Power: the Exit sheet; Back stays; POWER OFF saves and turns the Move off
+   (the XMOS's answer and the shutdown never tried on a Move).
+7. The screen reader: on in Schwung's settings, Melodee's words in its voice.
+8. Schwung's modules: Webstream's stream (rendered ahead on its own thread),
+   a real effect's knobs, knob touches (Schwung's overlay), the keyboard on
+   the pads, the Module page's Swap / Remove / Auto Sample, MIDI out on the
+   port to a device; the carried tracks' sounds as they were (Webstream's
+   station, Melodee Modules' preset; the old restore order was selectors,
+   preset, values, the new preset, selectors, values).
+9. The carried chops (TAKE 5, Kick Amber) in Chop; the track colours.
+10. MIDI on the USB port: a keyboard or computer plays; clock in and out.
+11. The tempo: the wheel moved 0.1 BPM a detent in the simulated runs
+    (Ableton's Tempo: 1 BPM, Shift finer).
+12. Song's export (Sampling on Song): in the simulated runs the push after it
+    started no mixdown; a mixdown in `Melodee/Mixdowns`.
+13. Sampling (a pad held records), Audio Recall (Shift + Sampling), the line
+    and mic inputs, the Looper with the input.
+14. The web page from a computer: browsing, uploads, plug-ins.
+15. Power-on into Melodee (pick it in Schwung's boot choice).
+
+## What the switch leaves out
+
+- Jobs the Move layer names that melodee-sample does not have:
+  ToggleMotion, TurnMainEffect, PasteBounced.
+- Settings with no place in the one app (not carried, `Carried over.txt`
+  lists them): the pad layout (Rows or MPC banks), the
+  lights' brightness, the light show, Workflow's quantize and longest
+  pattern, the Looper's input delay (no IN DELAY measure on the Move), the
+  line input's level; a track's own MIDI OUT channel.
+- The web page asks no code of a browser on Wi-Fi (the earlier one did):
+  anyone on the Move's network can list, upload and delete Melodee's files
+  (Melodee's own folder refused).
+- MIDI Config's PORT row still offers the MPC's 1/8" jacks, which the Move
+  has not; a fresh or carried card starts at USB.
+- The JACK host for poundhard-armbian and the spike (move-base's own
+  runtime) went with the earlier app.
+

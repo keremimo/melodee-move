@@ -11,7 +11,8 @@ file by file, and registers module.json's boot target.
 - module.json: the id, the version asked for, a standalone tool; its boot
   target's name 1-24 printable ASCII without a quote or backslash (what the
   selector's readers survive), its exec a file of the folder.
-- standalone, boot-entry.sh and bin/* executable; every ELF file built for
+- standalone, boot-entry.sh and bin/* executable (but the font the runtime's
+  prompt draws with, beside the binary); every ELF file built for
   aarch64 (the Move's Cortex-A72).
 - help.json: its topics under "children" (the only key the Help viewer
   reads), every line printable ASCII and at most 20 characters (a line is
@@ -119,7 +120,7 @@ def check(asset, version):
 
     for relative, (member, data) in sorted(files.items()):
         executable = member.mode & 0o111 == 0o111
-        if (relative in EXECUTABLES or relative.startswith("bin/")) and not executable:
+        if (relative in EXECUTABLES or (relative.startswith("bin/") and not relative.endswith(".ttf"))) and not executable:
             problems.append(f"{relative}: not executable")
         if data[:4] == b"\x7fELF" and int.from_bytes(data[18:20], "little") != EM_AARCH64:
             problems.append(f"{relative}: not built for aarch64")

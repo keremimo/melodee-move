@@ -15,21 +15,43 @@
 # --remove takes the tool and its boot target out again, and gives
 # power-on back to Schwung if it was Melodee's.
 #
-#   tools/install-schwung-tool.sh [HOST] [--previews DIR] [--remove]
+# --beside puts the build in a tool folder of its own, melodee-next ("Melodee (new)" in the Tools menu), beside the
+# Melodee installed now and without a boot target, to try a build before it takes the installed one's place; with
+# --remove it takes that one out. Melodee keeps its files in /data/UserData/melodee-card either way (its first start
+# carries over what the Melodee before the switch kept in /data/UserData/Melodee, which stays as it was).
+#
+#   tools/install-schwung-tool.sh [HOST] [--beside] [--remove]
 set -eu
 # macOS tar would add AppleDouble ._ files for extended attributes.
 export COPYFILE_DISABLE=1
 cd "$(dirname "$0")/.."
 HOST=move.local
-PREVIEWS=""
 REMOVE=0
+BESIDE=0
 while [ $# -gt 0 ]; do
     case "$1" in
-    --previews) PREVIEWS=$2; shift 2 ;;
     --remove) REMOVE=1; shift ;;
+    --beside) BESIDE=1; shift ;;
     *) HOST=$1; shift ;;
     esac
 done
+if [ "$BESIDE" = 1 ]; then
+    NEXT=/data/UserData/schwung/modules/tools/melodee-next
+    if [ "$REMOVE" = 1 ]; then
+        ssh "root@$HOST" "rm -rf $NEXT"
+        echo "Removed $NEXT (Melodee's files stay in /data/UserData/melodee-card)."
+        exit 0
+    fi
+    [ -x dist/schwung-tool/melodee-move/standalone ] || { echo "Build it first: ./build.sh" >&2; exit 1; }
+    ssh "root@$HOST" "[ -d /data/UserData/schwung/modules/tools ] || { echo 'Schwung is not installed on this Move.' >&2; exit 1; }; mkdir -p $NEXT"
+    # The same tool under another id and name, with no boot target: power-on stays as it is.
+    tar -C dist/schwung-tool/melodee-move --exclude ./module.json --exclude ./boot-entry.sh -cf - . | ssh "root@$HOST" "tar -C $NEXT -xf -"
+    sed -e 's/"id": *"melodee-move"/"id": "melodee-next"/' -e 's/"name": *"Melodee"/"name": "Melodee (new)"/' -e '/"boot_target"/d' \
+        -e 's/"standalone": true,/"standalone": true/' module/module.json |
+        ssh "root@$HOST" "cat > $NEXT/module.json && chown -R ableton:users $NEXT"
+    echo "Installed $NEXT. Open Schwung's Tools menu (Shift + Volume + Step 13): Melodee (new)."
+    exit 0
+fi
 REMOTE=/data/UserData/schwung/modules/tools/melodee-move
 TARGETS=/data/UserData/boot-targets
 TARGET=$TARGETS/melodee-move
@@ -45,11 +67,8 @@ if [ "$REMOVE" = 1 ]; then
     exit 0
 fi
 [ -x dist/schwung-tool/melodee-move/standalone ] || { echo "Build it first: ./build.sh" >&2; exit 1; }
-ssh "root@$HOST" "[ -d /data/UserData/schwung/modules/tools ] || { echo 'Schwung is not installed on this Move.' >&2; exit 1; }; mkdir -p $REMOTE/previews"
+ssh "root@$HOST" "[ -d /data/UserData/schwung/modules/tools ] || { echo 'Schwung is not installed on this Move.' >&2; exit 1; }; mkdir -p $REMOTE"
 tar -C dist/schwung-tool/melodee-move -cf - . | ssh "root@$HOST" "tar -C $REMOTE -xf -"
-if [ -n "$PREVIEWS" ]; then
-    (cd "$PREVIEWS" && ls -- *.png | grep -v '@2x' | tar -cf - -T -) | ssh "root@$HOST" "tar -C $REMOTE/previews -xf -"
-fi
 # The registry entry as Schwung's readers take it: flat, one string field a
 # line. A hand-made entry has no "owner"; Schwung Manager adopts it when it
 # sees module.json's boot_target, whose exec is the same file.

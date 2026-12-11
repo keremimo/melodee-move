@@ -1,5 +1,11 @@
 # Melodee on the Move: the interface
 
+> **Before the switch.** This page describes melodee-move's own app, which
+> the Move ran until 2026-11-30 (ONE_MELODEE.md, phase 5); the Move now runs
+> melodee-sample's app, whose own docs describe it. Kept for what it says of
+> the Move and of the earlier app's choices; `src/app` and `src/ui` paths
+> name code git history keeps.
+
 The design is **Rail**, chosen from three directions (Panel, Full Bleed,
 Rail) on 2026-11-20. The first scope is Melodee's sampler, Chop, and loading
 Schwung's modules as instruments and effects; then sixteen tracks,
@@ -111,11 +117,10 @@ reverse), **CLOUD** (position, size, density, scan, spread, on).
 Schwung's own screens, pixel for pixel ("perfectly replicate Schwung's GUI").
 A synth track's Device View stays Melodee's, laid out as Schwung's chain
 editor: along the top the track's mix, **ARP and CHORD** (Melodee's MIDI
-effects, before the module as Schwung's MIDI FX boxes are, on all the track
-plays: its pads, its steps, MIDI in; struck through while off), the module,
-its effects and the plus. On the module the knobs are its box's knobs as in
-Schwung's chain editor (its root's declared knobs, else its first child
-level's, else `chain_params` in order).
+effects, before the module as Schwung's MIDI FX boxes are; struck through
+while off), the module, its effects and the plus. On the module the knobs are
+its box's knobs as in Schwung's chain editor (its root's declared knobs, else
+its first child level's, else `chain_params` in order).
 
 - **Push** on the module: **into its pages**. Shift + push: swap it (the
   modules, the REPLACE question first). Delete + push: remove it (the track
@@ -189,17 +194,15 @@ Chop), Kerem decides with that map. `docs/ui/tracks.png` is the sheet
   grey. A step picks its track; an empty step opens the new-track sheet for
   it (shown as the button is let go).
 - **Copy held**, with a track button: a step, then another, copies the first
-  track onto the second: its sound, kit and patterns, and its EQ, COMP and
-  width with them; the second keeps its mix (level, pan, sends, output); a
-  synth gets its own instance of the module. Onto a track that
+  track onto the second: its sound, kit and patterns; the second keeps its
+  mix strip; a synth gets its own instance of the module. Onto a track that
   has something it asks first (`COPY` / from / `> to`): that step again says
   yes, Back or any other step no.
 - **Delete held**, with a track button: a step asks to delete that track
   (`DEL`), the step lit red; **the step again says yes** (the Move's Delete +
   pad, the pad again), with Delete and the track button still held or not;
-  Back or any other step no. The wheel's push says yes too. Its mix (level,
-  pan, sends, output) stays, as Melodee's Delete; its EQ, COMP and width
-  start again.
+  Back or any other step no. The wheel's push says yes too. Its mix strip
+  stays, as Melodee's Delete.
 - **The new-track sheet** (`NEW` / track / `TRK`): kit, synth (a Schwung
   module), keygroup, MIDI, audio; the jogwheel picks, push makes it. A kit
   goes on to Load, a synth to its modules. Push on an empty track's screen
@@ -214,10 +217,8 @@ Chop), Kerem decides with that map. `docs/ui/tracks.png` is the sheet
   plays the steps show the selected track's playhead (a sixteenth a step)
   and the detail line the bar and beat (`3.2`). Shift + Play is the Move's
   retrigger, left to the bindings table.
-- **The Move's settings on Shift + a step**: with Shift held, every step
-  with a Shift job lights: the places (1-5, 7, 9, 12, 13) dim, the one open
-  bright white; the switches (6, 8, 10, 11) bright while on; 14-16 in the
-  track's colour. The screen stays as it is.
+- **The Move's settings on Shift + a step**: with Shift held, Steps 5, 6
+  and 7 light (6 white while the metronome is on).
   - **Tempo** (Shift + Step 5): the BPM large; the jogwheel sets it (Shift:
     tenths), knob 1 too; push confirms.
   - **Metronome** (Shift + Step 6): turns it on or off and shows it; the
@@ -483,17 +484,12 @@ it (`src/app/screens/device_fx.*`, `mixer.cpp`), the logic in
   each a strip with its meter, the selected one's number inverted, a muted
   one hollow, a soloed one marked S; a send page shows the bus's return
   last. MAIN: the returns A-D on knobs 1-4, the compressor's reduction and
-  the main out. The push opens the page's chain: on VOL and PAN the
-  selected track's Device View on its effects, a kit's or a synth's only
-  (on another kind of track the push does nothing; Kerem, 2026-12-09), the
+  the main out. The push opens the page's chain: the selected track's, the
   bus's (its first item the return), the master's (its six, then COMP: the
   compressor with its picture of a bar, knob 7 the sidechain's key track,
   8 its pad). The steps are the sixteen tracks: a step selects one, Mute +
   a step mutes it, Shift + Mute + a step solos it, as with the track
-  buttons. **A track button selects that track of the bank in view and the
-  Mixer stays** (Kerem, 2026-12-09), on its page, the track's eight in view
-  (from the submixes too); a track button held + a step as well. A touched
-  knob shows that track large, in dB.
+  buttons. A touched knob shows that track large, in dB.
 - **The strip** (melodee-sample docs/MIXER_PLAN.md; Kerem's B, 2026-11-24):
   every track, submix, bus, the input and the master has one after its
   chain. EQ and COMP are the Mixer's last pages, for the track in hand (a
@@ -530,8 +526,6 @@ it (`src/app/screens/device_fx.*`, `mixer.cpp`), the logic in
   the take in the pattern playing (KEPT), Delete + a pad takes that
   punch's kept ones out; Shift + push its options: latch, master or track,
   quantize, tail.
-  The options sheet keeps the pads punching and lit as on Pad FX (with the
-  kept steps), Back lit; the wheel turns and pushes its rows.
 - **Flex Beat**: pads 1-16, pad 1 Empty; knob 1 One Shot or Loop, knob 2
   its mix, knob 3 quantize.
 - **Mute + a kit pad** mutes the pad (dim white), as on the Move;
@@ -575,21 +569,18 @@ draws the real screens into `DIR/sequencer/`.
 ![The sequencer screens](ui/sequencer.png)
 
 - **The steps** are a bar of the selected pattern (a page of sixteen; twelve
-  on a triplet Q; a shorter bar that sixteen do not hold whole, one bar a
-  page, as 3/4's twelve; one that fits, whole bars, as two of 4/4 at Q
-  1/8), as on the Move: a tap puts the last pad's note on the
+  on a triplet Q), as on the Move: a tap puts the last pad's note on the
   step (a kit: the steps are that pad's lane; a note track: the notes held,
   else the last), a tap again clears it. White with a note, the track's
   colour dim where empty, brighter under a long note, grey past the loop,
-  the playhead green. Left / Right the page, the bar or bars it shows named
-  (Shift: sixteen bars); a step
+  the playhead green. Left / Right the bar (Shift: sixteen bars); a step
   past the end makes the pattern longer (Melodee's spare steps).
 - **A step held** shows its card (`STEP` / step / bar): the note, its
   velocity large, its length and nudge in steps, Melodee's marks on it
   (accent, condition, ratchet, chance, slide, tie, locks). Held with the
   Volume knob its velocity, the wheel its length, a later step its length up
   to it, Plus / Minus a semitone (long: an octave; a kit pad's pitch),
-  Left / Right a tenth of a step (Shift: a 96th of a quarter; long: a step), a pad that
+  Left / Right a tenth of a step (Shift: a tick; long: a step), a pad that
   pad's note in or out. **A knob** writes a lock of that knob's lane on the
   step (the Move's per-step automation; `LOCK` / step), its range red on
   the steps. **Push** turns the knobs to **TRIG** (Kerem, 2026-11-20):
@@ -611,17 +602,14 @@ draws the real screens into `DIR/sequencer/`.
   (blinking), about to stop blinking in its colour, the selected one
   pulsing white; on the screen the same cells as the pads sit, a follow
   action's arrow, the playing one's progress. A pad launches (the next bar
-  while playing; stopped, at once: the transport starts and that pattern
-  plays from its start, as on the stock Move, an empty one only picked, as
-  the Move selects an empty slot; Kerem, 2026-12-09) and is kept in the
-  sequence in hand (the one launched last; melodee-sample's sequence links);
-  the playing pattern's pad again, while playing, turns its track off from
-  the next bar (kept off; any pad of its row launches it again); a pad held
-  and others of its row tapped chain them; Copy + a pad, then another, asks
-  before replacing; Delete + a pad clears it at once (17.1.4). The wheel
-  moves the playhead by Q (stopped: Play continues there, a pad launched
-  from the top); its push opens the column's sheet (`SCNE`): knob 1 its
-  tempo, knob 2 a ready name, knob 3 its colour (none
+  while playing, at once stopped) and is kept in the sequence in hand (the
+  one launched last; melodee-sample's sequence links); the playing pattern's
+  pad again, while playing, turns its track off from the next bar (kept off;
+  any pad of its row launches it again); a pad held and others of its row
+  tapped chain them; Copy + a pad, then another, asks before replacing; Delete + a
+  pad clears it at once (17.1.4). The wheel moves the playhead by Q
+  (stopped: Play continues there); its push opens the column's sheet
+  (`SCNE`): knob 1 its tempo, knob 2 a ready name, knob 3 its colour (none
   or a track's, melodee-sample's issue 19), what it keeps for the bank's
   four tracks (`KEEPS T1-4`: a pattern number, `OFF`, or `--` plays on),
   Capture keeps what every track is on now, Delete clears it; pads of other
@@ -700,21 +688,14 @@ it. `docs/ui/midi.png` is the sheet (`src/ui/mockups_midi.cpp`).
   items along the top (the track, its sound, FX1, FX2), the page's title,
   its knobs as names and values (a channel, `POLY`, `-12`: values a bar
   cannot say), the detail line the last message out and the bar and beat.
-  Shift + the wheel walks its twelve pages, as a module's: **DEVICE**
+  Shift + the wheel walks its nine pages, as a module's: **DEVICE**
   (channel, delay in ms), **PROGRAM** (bank MSB and LSB, program, this
   pattern's own), **CC 1-8**, **CC 9-16**, **CC 17-24** (24 slots, recorded
   as motion), **EXPRESS** (bend, how pad pressure goes out), **PADS** (Keys
   or Drums, the last pad's note with its General MIDI name), **AUDIO** (the
   Move's input as the track's sound: L, R or both, monitor, level),
   **SYSEX** (a `.syx` from `Melodee/SysEx`, sent as the project loads; knob
-  3 turned up sends it, the detail line counting), then **ARP** and
-  **CHORD**, a keygroup's pages (Instruments): MIDI effects on all the track
-  plays (its pads, its steps, MIDI in) before it goes out on the track's
-  channel; and last **INSTRUMENT**: one row, AUTO SAMPLE, which the push
-  opens on the instrument the track plays (Kerem, 2026-12-09: as a module
-  track's Module page has it; "Auto sample" under "Instruments"). The rail
-  names these three `ARP`, `CHRD` and `INST`, its four letters having no
-  room for `10/12`.
+  3 turned up sends it, the detail line counting).
 - **What a slot sends**: Shift + a knob on a CC page (the Move's second
   parameter): touched, the knob large says what it sends (`CC 74`, `NRPN
   300`, `BEND`), and turned, changes it (Kerem, 2026-11-20). A touched knob
@@ -723,7 +704,7 @@ it. `docs/ui/midi.png` is the sheet (`src/ui/mockups_midi.cpp`).
   and the ones saved (`Melodee/Sounds`, `.mlds`), starred ones marked `*`;
   each loads as the wheel turns, push or Back done. Shift held: SAVE SOUND,
   STAR or UNSTAR, SHOW (all, starred, recent).
-- **MIDI Config** (Setup, Shift + Step 2: its MIDI row pushes it on the row it was left on, MIDI SYNC on SYNC IN; Back goes back to Setup): in
+- **MIDI Config** (Setup, Shift + Step 2: its MIDI and MIDI SYNC rows push it; Back goes back to Setup): in
   and out channels, pad MIDI in, SCALE KEYS (on an In-Key track a
   keyboard's white keys play the scale, its black keys nothing), pad MIDI
   out, sync in and out (MIDI clock or MTC), Thru, program change, the Remote channel and CCs (PLAY CC and REC CC: a
@@ -744,7 +725,7 @@ it. `docs/ui/midi.png` is the sheet (`src/ui/mockups_midi.cpp`).
 
 | Screen | Rail | Subject | Detail |
 | --- | --- | --- | --- |
-| MIDI track, a page | `MIDI` / track / page `n/12` (`ARP`, `CHRD`, `INST` on ARP, CHORD and INSTRUMENT) | items, the page's title, 8 knob names and values (ARP and CHORD as a keygroup's; INSTRUMENT: its row, AUTO SAMPLE) | last message out; bar and beat (ARP and CHORD: mode and rate; type and voicing; INSTRUMENT: `PUSH: AUTO SAMPLE`) |
+| MIDI track, a page | `MIDI` / track / page `n/9` | items, the page's title, 8 knob names and values | last message out; bar and beat |
 | A slot's address (Shift + knob) | `KNOB` / knob / `ADR` | `KNOB n SENDS`, the address large, a bar | its General MIDI name |
 | Sounds | `LOAD` / track / `SND` | the sounds, starred `*` | the filter, `SHIFT: OPT` |
 | Sound options (Shift held) | `OPT` / track / `SND` | SAVE SOUND, STAR, SHOW | |
@@ -910,9 +891,7 @@ sheet (`src/ui/mockups_projects.cpp`); the screens draw with the same code
   Move's true RGB; brightness
   low to max, as the Move's; the light show and its style: Pulse, Sweep,
   Chase, Ripple, Levels, in time with the tempo), MIDI and SYNC (move-midi),
-  WEB PAGE (where Melodee's web page is: the USB and Wi-Fi addresses, port
-  8080, the code a Wi-Fi browser waits to type; "The web page", below),
-  AUTOSAVE (on: three seconds after the last change and
+  WEB PAGE (move-web), AUTOSAVE (on: three seconds after the last change and
   on the way out; off: only SAVE writes the project, and opening another, a
   new one or leaving keeps it as it was saved; melodee-sample's issue 18),
   USAGE LOG, ABOUT (the audio cycle's share and
@@ -936,7 +915,6 @@ sheet (`src/ui/mockups_projects.cpp`); the screens draw with the same code
 | Name sheet | `NAME` / case / length | the title, the name and its room, the strip | `PUSH TYPE`, `BACK <` |
 | Setup | `SETP`, `PADS`, `LGHT` | the rows, values at the right | |
 | About | `ABT` / / `SETP` | CPU, late, free, synths, version | `BACK` |
-| Web page | `WEB` / port / `PORT` | the USB and Wi-Fi addresses, a Wi-Fi browser's code ("The web page") | browsers paired, `BACK` |
 | Track options | `TRK` / track / `OPT` | COLOUR, NAME (and MIDI) | |
 
 Lights: the projects on the pads (above); the question's pad red, the rest
@@ -1127,30 +1105,13 @@ Arp, Plus and Minus the octave, Shift + Plus / Minus a scale degree
   drawn), **FILTER** (type, cutoff, resonance, envelope amount, and the
   filter envelope's four stages), then **ARP** and **CHORD**. Melodee's
   TUNE and FILT ENV pages fold into PLAY and FILTER: the Move has eight
-  knobs where the MPC has three. The knobs that move the sound (PLAY's
-  tune, fine, level, pan and velocity, AMP ENV's four, FILTER's all but the
-  type) are its lanes, as a kit pad's: recorded as motion under Rec, locked
-  on a held step. ZONES and TRIM (the zones' trims, the region, the loop),
-  mono, play mode, glide, the filter's type, ARP and CHORD are not lanes.
+  knobs where the MPC has three.
 - **ARP** (every note track's page): on, mode (Up, Down, Up-down, Random,
   Order), rate (1/4 to 1/64T), octaves, gate, hold. Shift + Step 11 opens
   the Move's Repeat and Arp, whose Arp styles turn the same arpeggiator on.
 - **CHORD** (every note track's page): on, type (Triad, Dia 7, Sus2, Sus4,
   Power, Dia 9), voicing (Close, Open, Drop 2, Spread), inversion, hold;
   the last chord drawn on two octaves of keys.
-- **Where they work** (Kerem, 2026-12-09): on a keygroup the arp takes what
-  its pads and MIDI in play, and CHORD is the pads' chords. On a **MIDI
-  track** and a **module track** both are MIDI effects on everything the
-  track plays, its pads, its steps and MIDI in alike, as Schwung's MIDI FX
-  come before the synth (`src/app/note_fx.h`): CHORD first, each note
-  stacked in the key as a pad playing it would (In-Key and Chromatic; not
-  on Prog or Drums), then the arp, on a clock kept as a keygroup's is (the
-  tempo's, from Play and again from a count-in's end; stopped, from the
-  first key held). A MIDI track's notes go out on its channel, a module
-  track's into the module. Note Repeat comes first: with it on the arp is
-  off, as on the pads. Seq Record writes the notes played there, not the
-  arp's (a keygroup's arp writes its own); a module track's print plays
-  them as the track does, its arp from the print's start.
 - **Keys & Scale** (Shift + Step 9), the Move's list: MODE (the Move's
   In-Key and Chromatic, then Melodee's Prog and Drums), ROWS (Octaves or
   4ths), KEY, SCALE (Melodee's thirteen, which the project file keeps), and
@@ -1162,9 +1123,7 @@ Arp, Plus and Minus the octave, Shift + Plus / Minus a scale degree
   Open, Spread) and KEY SHIFT move them. The rail names the chord played.
 - **The chord builder**: STORE CHORD with pads held takes their notes; the
   mode turns to Prog, the empty pads pulse, and the pad pressed next takes
-  the chord, saved in `Melodee/Progressions`: into the progression it came
-  from when that is there, else as a new `Mine N` (one from another folder
-  is never changed), as Melodee does.
+  the chord, saved as `Mine N` in `Melodee/Progressions`.
 - **Drums**: the pads play notes 36 up as a kit's do (pad 1 is 36), Plus and
   Minus move 16; the screen names the voice hit (a MIDI drum map's or
   General MIDI's name). **Two 4x4 banks in either pad layout** (Kerem,
@@ -1176,28 +1135,16 @@ Arp, Plus and Minus the octave, Shift + Plus / Minus a scale degree
   step lights bright while Shift is held.
 - **A module track's knobs are the module's own**: a track opens on the
   module's first page (Webstream's and Radio Garden's Browse, where they ask
-  for it first); ARP and CHORD are the items before it in the Device View
-  (A module's pages). Melodee's FILTER, ECHO and SPACE macros are not on
-  the Move (Kerem, 2026-11-20: Schwung's controls take the knobs); a
-  project's are let go as it opens.
-- **Auto sample**: a module track (the last row of its Module page) or a
-  MIDI track's instrument (the row of its last page, INSTRUMENT) played a
-  key at a time into an MPC keygroup program on a new keygroup track. The
-  check runs first (CHECKING, then what it found); knobs 1-8 are LOW, HIGH,
-  STEP, LAYERS, HOLD, TAIL, TAP, LOOP, Shift + turn the second page (LEVEL;
-  on a MIDI track the INPUT and its meter); push starts, the steps fill as
-  the keys are done, Back stops and deletes what was made.
-- **An instrument outside** (a MIDI track's): its notes go out on the
-  track's MIDI, its port and channel, and it is heard in real time at the
-  track's INPUT (AUDIO's L, R or L+R of the line in; a track with none takes
-  L+R as the sheet opens), the input Sampling records, at Input Config's
-  gain. First it listens to the input with nothing playing (LISTENING),
-  for its noise and how long a note takes to come back. The transport stops
-  as it starts; Play pressed, or the sheet left, stops it; the pads play
-  nothing while it plays the instrument. Nothing heard at the input says so
-  (`NO SOUND AT INPUT`, `INPUT NOT QUIET`; an input that clips: `C2 CLIPS`,
-  `TURN IT DOWN`) and makes no samples; a key the instrument plays nothing
-  on is left to its neighbours' keygroups.
+  for it first); ARP and CHORD follow its pages. Melodee's FILTER, ECHO and
+  SPACE macros are not on the Move (Kerem, 2026-11-20: Schwung's controls
+  take the knobs); a project's are let go as it opens.
+- **Auto sample**: a module track (or a MIDI track's instrument, heard at
+  the line in) played a key at a time into an MPC keygroup program on a new
+  keygroup track. The check runs first (CHECKING, then what it found);
+  knobs 1-8 are LOW, HIGH, STEP, LAYERS, HOLD, TAIL, TAP, LOOP, Shift + turn
+  the second page (LEVEL; on a MIDI track the INPUT and its meter); push
+  starts, the steps fill as the keys are done, Back stops and deletes what
+  was made.
 
 | Screen | Rail | Subject | Detail |
 | --- | --- | --- | --- |
@@ -1208,7 +1155,7 @@ Arp, Plus and Minus the octave, Shift + Plus / Minus a scale degree
 | Progressions | `LOAD` / track / `PROG` | the progressions | `PUSH: OK` |
 | Store a chord | `PROG` / / `STOR` | the chord's name large | `BACK: NO` |
 | Drums | the track's / track / `DRUM` | the note and its voice | `36-67` |
-| Auto sample | `AUTO` / track / page or progress | the keys to sample, eight knobs, the note recorded (a MIDI track's page 2: LEVEL, INPUT, the input's meter) | samples, time, room (a MIDI track's page 2: what plays, where it is heard, `JUNO > LINE IN`) |
+| Auto sample | `AUTO` / track / page or progress | the keys to sample, eight knobs, the note recorded | samples, time, room |
 
 ## Screens in code
 
@@ -1271,12 +1218,8 @@ hold the code to it. In short:
   selected one bright; an empty one dark.
 - **Steps, a track button held**: the sixteen tracks, each its colour, the
   selected one white, an empty one grey; Copy and Delete lit.
-- **Steps, Shift held**: every step with a Shift job. Places (1 projects,
-  2 Setup, 3 Workflow, 4 Mixer, 5 tempo, 7 groove, 9 Keys & Scale, 12
-  Looper, 13 Song) dim, the one open bright white; switches (6 metronome, 8
-  16 Pitches, 10 Full Velocity, 11 Repeat / Arp) bright while on, dim off;
-  the pattern's actions (14, 15, 16) in the track's colour.
-- **Shift**: bright while held; blinking while locked (a double press).
+- **Steps, Shift held**: Steps 5, 6, 7 (tempo, metronome, groove), 6 white
+  while the metronome is on.
 - **Steps, on tempo, metronome and groove**: the bar's beats, the one
   playing white.
 - **Track buttons, muted and soloed**: grey and blue, as on the Move.
@@ -1291,15 +1234,14 @@ Melodee's web page (`src/web/`, [GUIDE.md](GUIDE.md), "The web page") at
 **http://move.local:8080** has three tabs: **Screen**, the Move's screen
 live, as the MPC's USB webcam shows the MPC's; **Files**, Melodee's folder
 (`/data/UserData/Melodee`); **Guide**, the Move's controls. On the Move it
-adds the screens below (`src/web/screens.*`): where the page is (Setup's
-**WEB PAGE** row), and the pairing screens, drawn by the web layer over
-whatever the app shows; `docs/ui/web.png` is the sheet.
+adds the screens below, drawn by the web layer over whatever the app shows
+(`src/web/screens.*`); `docs/ui/web.png` is the sheet.
 
 ![The web page's screens](ui/web.png)
 
 | Screen | Rail | Subject | Detail |
 | --- | --- | --- | --- |
-| Where the page is (Setup > WEB PAGE) | `WEB` / port / `PORT` (`OFF` with no page) | the USB address and, with a cable, `OPEN` (a browser on it is let in at once), the Wi-Fi address (`NO CABLE`, `NOT JOINED`), then the code a Wi-Fi browser waits to type and its seconds, or `NO CODE ASKED` | browsers paired, `BACK` |
+| Where the page is (Shift + Capture) | `WEB` / port / `PORT` | the USB address, the Wi-Fi address (`NO CABLE`, `NOT JOINED`) | browsers paired, `BACK` |
 | A Wi-Fi browser's code | `PAIR` / seconds left / `SEC` | the six digits large, the browser's address | `BACK: REFUSE` |
 | Paired | `PAIR` / `OK` / `WIFI` | `PAIRED`, the browser's address | `UNTIL YOU QUIT` |
 | Refused | `PAIR` / `NO` / `WIFI` | `REFUSED`, why: Back, time up, five wrong codes | `ASK AGAIN THERE` |
@@ -1309,17 +1251,12 @@ cable at once (it came in on the `usb*` interface's address, from that
 network); any other only after typing the code the Move shows, until
 melodee-move stops. The code shows 90 seconds; five wrong tries or Back
 refuse it, and that browser may not ask again for five minutes, so a device
-on the Wi-Fi cannot keep taking the screen and buttons with codes. While a code shows, the buttons and the jogwheel
-are the sheet's (Back refuses); pads, steps and knobs still play.
+on the Wi-Fi cannot keep taking the screen and buttons with codes. While the address or a code shows, the buttons and the jogwheel
+are the sheet's (Back closes or refuses); pads, steps and knobs still play.
 Paired and Refused show three seconds and take nothing.
 
-Where the page is lives in Setup (Shift + Step 2 > WEB PAGE; Kerem,
-2026-12-09): the Move's USB and Wi-Fi addresses, port 8080, and while a
-Wi-Fi browser waits for one, its code and the seconds it stays good (the
-code is made only when a browser asks, and its sheet covers every screen
-until it is typed or refused). The wheel turns nothing there; the push or
-Back is Setup again. Shift + Capture, which showed the addresses before,
-is the Move's again: it clears what Capture would keep.
+Shift + Capture is taken because the other sessions' proposals use Shift +
+Menu (a track list) and Shift + Play (tempo); it can move once those settle.
 
 ## Open questions
 

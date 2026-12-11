@@ -7,8 +7,8 @@
 # to itself and realtime priority, and Ableton's app is started again
 # however it ends: Shift + Back, Ctrl-C, the SSH connection dropping, or a
 # crash. Nothing is installed or changed; a reboot is stock Move, always.
-# Files Schwung's modules write while Melodee plays them are given back to
-# the Move's user on the way out.
+# Files Schwung's modules write while Melodee plays them, and Melodee's own
+# card, are given back to the Move's user on the way out.
 # Arguments go to melodee-move.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -35,23 +35,32 @@ give_back() {
     # Never a setuid helper (Schwung's schwung-heal is one): chown would
     # strip its setuid bit.
     [ -d "$SCHWUNG" ] && find "$SCHWUNG" -newer "$STARTED" -user root ! -perm -4000 -exec chown "$owner" {} \; 2>/dev/null
+    # Melodee's own files, made here as root: its card (src/drivers/move_card.h, MELODEE_CARD for another), so
+    # Melodee started by Schwung as that user can write them again.
+    CARD=${MELODEE_CARD:-/data/UserData/melodee-card}
+    [ -d "$CARD" ] && find "$CARD" -user root -exec chown "$owner" {} \; 2>/dev/null
     rm -f "$STARTED"
 }
 restore() {
     give_back
+    # Ableton's app, and Schwung and every tool started from it, inherit what this run was given: a run's own card
+    # (MELODEE_CARD, SAMPLE_BASE_STORAGE...) would become Tools > Melodee's until the next reboot. Started as at power-on.
+    for name in $(env | sed -n -e 's/^\(MELODEE_[A-Za-z0-9_]*\)=.*/\1/p' -e 's/^\(SAMPLE_BASE_[A-Za-z0-9_]*\)=.*/\1/p'); do
+        unset "$name"
+    done
     pidof MoveLauncher >/dev/null 2>&1 || /etc/init.d/move start
 }
 
-spike=""
+melodee=""
 # Hang-up, Ctrl-C and TERM are passed to melodee-move, which turns the
 # lights off and blanks the screen; one still running 5 seconds later is
 # stuck, and is killed. The EXIT trap brings Ableton's app back.
-stop_spike() {
-    [ -n "$spike" ] || return 0
-    kill -TERM "$spike" 2>/dev/null || return 0
-    (sleep 5; kill -KILL "$spike" 2>/dev/null) &
+stop_melodee() {
+    [ -n "$melodee" ] || return 0
+    kill -TERM "$melodee" 2>/dev/null || return 0
+    (sleep 5; kill -KILL "$melodee" 2>/dev/null) &
 }
-trap stop_spike HUP INT TERM
+trap stop_melodee HUP INT TERM
 trap restore EXIT
 
 echo "Stopping Ableton's app (it comes back when melodee-move ends)..."
@@ -68,12 +77,14 @@ if [ -n "$(holders)" ]; then
     exit 1
 fi
 
-# In the background, so a signal reaches this script at once.
-"$HERE/melodee-move" --backend spi "$@" &
-spike=$!
+# In the background, so a signal reaches this script at once. Its control channel in run/ beside it (sample-base's
+# runtime takes only a folder private to the user it runs as): `melodee-move --runtime-dir DIR/run --ctl status`.
+mkdir -p "$HERE/run" && chmod 700 "$HERE/run"
+"$HERE/melodee-move" --runtime-dir "$HERE/run" "$@" &
+melodee=$!
 status=0
-while kill -0 "$spike" 2>/dev/null; do
-    wait "$spike"
+while kill -0 "$melodee" 2>/dev/null; do
+    wait "$melodee"
     status=$?
 done
 exit "$status"

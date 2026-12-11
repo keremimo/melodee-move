@@ -4,6 +4,24 @@ Melodee for Ableton Move as Schwung's module catalog installs it
 (`melodee-move-module.tar.gz`). A version is `module/module.json`'s;
 `tools/release.sh` builds it and takes its release notes from here.
 
+## 0.7.0 (unreleased)
+
+- Melodee on the Move is now Melodee itself: the same app as on the MPC
+  Sample (melodee-sample), its pages drawn for the Move's 128 x 64 screen
+  and its jobs on the Move's controls (docs/MOVE_CONTROLS.md); whatever
+  Melodee gains, the Move has. Schwung's synths and effects are a plug-in
+  kind of its rack, with their own pages, presets and MIDI out.
+- The first start carries over what the earlier Melodee kept in
+  `/data/UserData/Melodee`: its projects (Schwung module tracks, chops and
+  track colours included), kits, samples, the browser's lists and the
+  settings that have a place here. Nothing there is changed; Melodee's
+  files are now in `/data/UserData/melodee-card`. `Carried over.txt` there
+  lists what did not come over (the pad layout, the main volume, the
+  lights' brightness, the Looper's input delay among the settings).
+- The web page is Melodee's own, on port 8080: files, uploads and
+  plug-ins; it no longer asks Wi-Fi browsers for the screen's code.
+- Quit with Shift + Back, or Power, then LEAVE: the project is saved first.
+
 ## 0.6.0 (2026-11-28)
 
 - Melodee's engine from ellic-core ec5f4c4, as Melodee on the MPC Sample
