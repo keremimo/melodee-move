@@ -271,11 +271,15 @@ public:
     bool chop_sent(unsigned slot) const { return chops_sent.count(slot) != 0; } // the engine holds the sample's chop
     // Copy the sound of one pad onto another (its sample and values, chain,
     // mute, zone trims). Clear: the pad's notes in the selected pattern, or
-    // with none its sound, or an empty pad's gap closed (the pads after it
-    // down one, notes too: melodee's shell/pad_gap.h).
+    // with none its sound; an empty pad, nothing (Delete + pad). Empty: the
+    // pad's sound alone, its notes kept. Close the gap: an empty pad's, the
+    // pads after it down one, notes too (melodee's shell/pad_gap.h; Shift +
+    // Delete + pad).
     bool copy_pad(unsigned track, unsigned from, unsigned to);
-    enum class Cleared { Nothing, Notes, Emptied, GapClosed };
+    enum class Cleared { Nothing, Notes, Emptied };
     Cleared clear_pad(unsigned track, unsigned pad);
+    bool empty_pad(unsigned track, unsigned pad);     // false: it was empty
+    bool close_pad_gap(unsigned track, unsigned pad); // false: not empty, or no gap to close
     bool delete_pad_notes(unsigned track, unsigned pad); // in the playing pattern; false: none there
     // Which kit pads sound now, from the engine's taps of the selected track
     // (the newest voices); for the pads' flare.

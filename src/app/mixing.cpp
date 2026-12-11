@@ -391,6 +391,33 @@ bool sub_fed(const Studio& studio, unsigned sub) {
     return false;
 }
 
+bool any_solo(Studio& studio) {
+    for (const auto& sub : studio.project().subs) if (sub.mix.solo) return true;
+    for (unsigned t = 0; t < melodee::track_count; ++t)
+        if (studio.project().tracks[t].mix.solo || studio.pad_solo(t).pad >= 0) return true;
+    return false;
+}
+
+bool lift_solos(Studio& studio) {
+    if (!any_solo(studio)) return false;
+    for (unsigned s = 0; s < melodee::sub_count; ++s)
+        if (studio.project().subs[s].mix.solo) set_sub_solo(studio, s, false);
+    for (unsigned t = 0; t < melodee::track_count; ++t) {
+        auto& track = studio.project().tracks[t];
+        if (track.mix.solo) studio.set_solo(t, false);
+        auto& solo = studio.pad_solo(t);
+        if (solo.pad < 0) continue;
+        for (unsigned n = 0; n < melodee::sampler_pads; ++n) { // the kit's mutes back as they were before the pad's solo
+            if (track.pad_muted(n) == solo.before[n]) continue;
+            track.set_pad_muted(n, solo.before[n]);
+            studio.send({Type::PadMute, uint8_t(t), 0, uint16_t(n), int16_t(solo.before[n])});
+        }
+        solo.pad = -1;
+        studio.changed();
+    }
+    return true;
+}
+
 void unmute_all(Studio& studio) {
     for (unsigned s = 0; s < melodee::sub_count; ++s) { // the submixes too
         if (studio.project().subs[s].mix.mute) set_sub_mute(studio, s, false);
@@ -400,6 +427,7 @@ void unmute_all(Studio& studio) {
         auto& track = studio.project().tracks[t];
         if (track.mix.mute) studio.set_mute(t, false);
         if (track.mix.solo) studio.set_solo(t, false);
+        studio.pad_solo(t).pad = -1; // a pad's solo goes with the mutes it made
         if (track.any_pad_muted()) {
             track.pad_mutes = {};
             studio.send({Type::PadMute, uint8_t(t), 0, 0xffff, 0});

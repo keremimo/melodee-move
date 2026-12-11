@@ -241,6 +241,34 @@ void test_projects() {
     CHECK(std::filesystem::exists(home + "/Projects/Project 1.mldp"));
     CHECK(has(status(), " undo=0 ")); // a project opened: nothing to undo
 
+    // Back held on the Overview: Play, nothing opened or made on the way (the press waits to be a tap).
+    shift_step(melodee, 0);
+    melodee.service();
+    CHECK(has(status(), "page=projects"));
+    tap_pad(melodee, overview_pad(2)); // an empty pad
+    down(melodee, Button::Back);
+    later(melodee, std::chrono::milliseconds(600));
+    up(melodee, Button::Back);
+    melodee.service();
+    CHECK(has(status(), " project=Project_1 ") && has(status(), "page=kit-play"));
+    CHECK(!std::filesystem::exists(home + "/Projects/Project 2.mldp"));
+    // Shift + Step 1 again closes it, as Song's Shift + Step 13.
+    shift_step(melodee, 0);
+    melodee.service();
+    CHECK(has(status(), "page=projects"));
+    {   // Shift held: the open place's step bright, places and toggles off dim, the pattern's actions in the track's colour.
+        down(melodee, Button::Shift);
+        Lights lights;
+        melodee.lights(lights, App::Clock::now());
+        auto& studio = melodee.studio();
+        CHECK(lights.step_wanted(0) == colour::white && lights.step_wanted(1) == colour::light_grey);
+        CHECK(lights.step_wanted(9) == (studio.full_velocity() ? colour::white : colour::light_grey));
+        CHECK(lights.step_wanted(13) == studio.colour_of(studio.track()).bright && lights.step_wanted(15) == studio.colour_of(studio.track()).bright);
+        tap_step(melodee, 0); // still held: Step 1 again closes it
+        up(melodee, Button::Shift);
+    }
+    CHECK(has(status(), "page=kit-play"));
+
     // Back to Move: pick it, a track button opens it.
     shift_step(melodee, 0);
     melodee.service();
@@ -264,7 +292,7 @@ void test_projects() {
     press(melodee, Button::MainPush);
     CHECK(has(status(), "typing=1"));
     tap_pad(melodee, 24);   // a
-    turn_wheel(melodee, 63); // the strip's end: OK
+    turn_wheel(melodee, -1); // round from the first: OK
     press(melodee, Button::MainPush);
     CHECK(has(status(), "typing=0"));
     melodee.service();
@@ -279,9 +307,13 @@ void test_projects() {
     melodee.service();
     CHECK(!std::filesystem::exists(home + "/Projects/Project 1.mldp"));
     CHECK(has(status(), "overview_items=1 "));
-    // Copy + Movea's pad, then an empty pad: a copy there.
+    // Copy + Movea's pad, then let go: nothing waits; a pad only picks.
     with(melodee, Button::Copy, [&] { tap_pad(melodee, overview_pad(0)); });
     tap_pad(melodee, overview_pad(5));
+    melodee.service();
+    CHECK(!std::filesystem::exists(home + "/Projects/Movea 2.mldp") && has(status(), "overview_items=1 "));
+    // Copy held, Movea's pad, then an empty pad: a copy there.
+    with(melodee, Button::Copy, [&] { tap_pad(melodee, overview_pad(0)); tap_pad(melodee, overview_pad(5)); });
     melodee.service();
     CHECK(std::filesystem::exists(home + "/Projects/Movea 2.mldp"));
     CHECK(has(status(), "overview_items=2 "));
@@ -439,7 +471,8 @@ void test_setup_and_tracks() {
     CHECK(has(status(), "typing=1"));
     for (int n = 0; n < 8; ++n) press(melodee, Button::Back); // "SYNTH 2" deleted
     tap_pad(melodee, 24); tap_pad(melodee, 25);              // "ab"
-    turn_wheel(melodee, 63);
+    turn_wheel(melodee, 46); turn_wheel(melodee, 1);         // the strip goes round: OK at its end, then a, then back
+    turn_wheel(melodee, -1);
     press(melodee, Button::MainPush);
     CHECK(std::string(studio.project().tracks[1].name) == "ab");
     press(melodee, Button::Undo);

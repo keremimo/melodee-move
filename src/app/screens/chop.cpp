@@ -7,7 +7,7 @@
 // sixteenth; Left / Right pick a slice; knobs 1 and 2 move its start and
 // end, the view closing in on the cut as they turn, and a moved cut plays its slice once it is still; Shift +
 // the wheel jumps the start from hit to hit; Delete + a pad takes its cut
-// out. Manual is a take: the red pad cuts next, as the sample plays from the
+// out, Shift + a pad splits its slice. Manual is a take: the red pad cuts next, as the sample plays from the
 // first pad (docs/ui/sampling.png). Push the jogwheel for To Pads (Poly,
 // Mono, Thru, Kit), onto the first empty pads; Shift + push for the slice
 // options (Extract, Split, Merge, Remove all cuts). Back leaves Chop without
@@ -104,6 +104,13 @@ public:
             unsigned n = bank * bank_size + logical_pad(uint8_t(use.index), pad_layout()) % bank_size;
             if (mode == ChopMode::Manual && manual_next >= 0) { manual_tap(n); return true; }
             if (n < slices.count) selected = n;
+            return true;
+        }
+        case Job::SplitSlice: { // Shift + pad: that slice selected and split, as the options' SPLIT
+            unsigned n = bank * bank_size + logical_pad(uint8_t(use.index), pad_layout()) % bank_size;
+            if (n >= slices.count) return true;
+            selected = n;
+            split();
             return true;
         }
         case Job::TurnKnob: case Job::TurnKnobFine: turn(unsigned(use.index), use.delta); return true;

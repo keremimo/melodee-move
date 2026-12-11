@@ -130,8 +130,10 @@ public:
     bool job(bindings::Job job, const bindings::Use& use) override {
         using bindings::Job;
         switch (job) {
-        case Job::ListTurn: case Job::ListTurnFine: cursor = std::clamp(cursor + use.delta, 0, 3); return true;
-        case Job::ListPush: push(); return true;
+        case Job::ListTurn: case Job::ListTurnFine: cursor = std::clamp(cursor + use.delta, 0, 4); return true;
+        case Job::ListPush: push(use); return true;
+        // Shift still held from opening these, the push (Play's Shift + push under them): the row in hand, STAR first.
+        case Job::StarFile: case Job::SampleOptions: case Job::ModuleMenu: push(use); return true;
         case Job::Back: case Job::BrowserOptions: studio.close(); return true;
         case Job::TurnKnob: case Job::TurnKnobFine: return true;
         default: return false;
@@ -148,15 +150,20 @@ public:
         ui::rail(g, "OPT", pad_label(studio.pad()), "LOAD");
         unsigned bank = studio.pad_bank();
         ui::list(g, ui::content(0, ui::height),
-                 {"SAVE SAMPLE", "SAVE BANK " + std::string(1, char('A' + bank)), "SAVE BANK " + std::string(1, char('A' + bank + 1)), "SAVE KIT"},
+                 {"STAR / UNSTAR", "SAVE SAMPLE", "SAVE BANK " + std::string(1, char('A' + bank)), "SAVE BANK " + std::string(1, char('A' + bank + 1)), "SAVE KIT"},
                  cursor, 1);
     }
 
 private:
     int cursor = 0;
-    void push() {
-        unsigned track = studio.track(), pad = studio.pad(), bank = studio.pad_bank() + unsigned(cursor - 1);
-        if (cursor == 0) { // the pad's region, as Sample Options' Save Sample
+    void push(const bindings::Use& use) {
+        unsigned track = studio.track(), pad = studio.pad(), bank = studio.pad_bank() + unsigned(cursor - 2);
+        if (cursor == 0) { // the file under the browser's cursor, as Shift + push there (a slow Shift + push opens these first)
+            studio.close();
+            if (Screen* browser = studio.top(); browser && browser->id() == "load-samples") browser->job(bindings::Job::StarFile, use);
+            return;
+        }
+        if (cursor == 1) { // the pad's region, as Sample Options' Save Sample
             const Sample* sample = studio.sample_of_pad();
             if (!sample) { studio.say("EMPTY PAD"); return; }
             auto folder = studio.samples_folder();
@@ -167,7 +174,7 @@ private:
             });
             return;
         }
-        if (cursor == 3) { // the whole kit, its eight banks
+        if (cursor == 4) { // the whole kit, its eight banks
             studio.close();
             studio.ask_text("SAVE KIT", upper(std::string(studio.current().name)), [this](const std::string& typed) {
                 if (auto failed = studio.save_kit_file(safe(typed)); !failed.empty()) studio.say(upper(failed).substr(0, 16));

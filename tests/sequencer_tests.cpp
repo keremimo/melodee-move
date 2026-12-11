@@ -367,6 +367,39 @@ void test_bars_and_patterns(app::MelodeeApp& melodee) {
     size_t before = p.events.size();
     h.with(Button::Shift, [&] { h.step(14); });
     CHECK(seq::bars_of(p, 3840) == 4 && p.events.size() == 2 * before && has(h.status(), "job=DoubleLoop"));
+    // Loop held + Left: Half Seq; + Right: Double Seq, as Shift + Step 15; each says the bars.
+    h.with(Button::Loop, [&] { h.button(Button::Left); });
+    CHECK(seq::bars_of(p, 3840) == 2 && p.events.size() == before && has(h.status(), "job=HalfLoop") && melodee.studio().message == "2 BARS");
+    h.with(Button::Loop, [&] { h.button(Button::Right); });
+    CHECK(seq::bars_of(p, 3840) == 4 && p.events.size() == 2 * before && has(h.status(), "job=DoubleLoop") && melodee.studio().message == "4 BARS");
+    CHECK(has(h.status(), "page=kit-play")); // Loop was a modifier: no Loop Mode
+    // Shift + Loop held + Left: Half Speed, twice as long so no note is lost; + Right: Double Speed, back.
+    {
+        uint32_t last = p.events.back().tick;
+        h.with(Button::Shift, [&] { h.with(Button::Loop, [&] { h.button(Button::Left); }); });
+        CHECK_SAID(seq::bars_of(p, 3840) == 8 && p.events.size() == 2 * before && p.events.back().tick == 2 * last && has(h.status(), "job=PatternSpeed"),
+                   p.length << " " << p.events.size() << " " << h.status());
+        h.with(Button::Shift, [&] { h.with(Button::Loop, [&] { h.button(Button::Right); }); });
+        CHECK(seq::bars_of(p, 3840) == 4 && p.events.size() == 2 * before && p.events.back().tick == last && has(h.status(), "page=kit-play"));
+    }
+    // Loop held + Plus: every note a semitone up (a kit's: the pads' pitch); long Minus an octave down.
+    h.with(Button::Loop, [&] { h.button(Button::Up); });
+    CHECK(std::all_of(p.events.begin(), p.events.end(), [](const melodee::Event& e) { return e.pitch == 1; }) && has(h.status(), "job=TransposePattern"));
+    h.press(Button::Loop);
+    h.press(Button::Down);
+    std::this_thread::sleep_for(std::chrono::milliseconds(450));
+    h.lights();
+    h.release(Button::Down);
+    h.release(Button::Loop);
+    CHECK(std::all_of(p.events.begin(), p.events.end(), [](const melodee::Event& e) { return e.pitch == -11; }) && has(h.status(), "job=TransposePatternOctave"));
+    for (auto& e : p.events) e.pitch = 0;
+    // Delete held + Step: the step's notes go (held, not tapped).
+    h.step(0);
+    CHECK(seq::any_in(p, seq::step_span(p, 0)));
+    h.with(Button::Delete, [&] { h.step_down(0); });
+    CHECK(!seq::any_in(p, seq::step_span(p, 0)) && has(h.status(), "job=ClearStepNotes"));
+    h.step_up(0);
+    CHECK(!seq::any_in(p, seq::step_span(p, 0)) && p.events.size() == 2 * before);
     // Copy: the pattern into the next empty one, which plays (12.3).
     h.button(Button::Copy);
     CHECK(seqr.number(0) == 1 && seqr.pattern(0, 1).events.size() == 2 * before && has(h.status(), "job=DuplicatePattern"));
@@ -507,10 +540,16 @@ void test_pages(app::MelodeeApp& melodee) {
     seqr.half_seq();
     CHECK(p.length == 3840 && seq::bars_of(p, 3840) == 1);
     p.add(note(480, 37));
-    seqr.half_speed(true);
-    CHECK(p.events[1].tick == 960);
-    seqr.half_speed(false);
-    CHECK(p.events[1].tick == 480);
+    p.add(note(3600, 38)); // the last step: at half speed past a bar, kept by the length doubling first
+    CHECK(seqr.half_speed(true));
+    CHECK(p.events[1].tick == 960 && p.length == 2 * 3840 && p.events.size() == 3 && p.events[2].tick == 7200);
+    CHECK(seqr.half_speed(false));
+    CHECK(p.events[1].tick == 480 && p.length == 3840 && p.events.size() == 3 && p.events[2].tick == 3600);
+    p.events.pop_back();
+    // At 128 bars Half Speed and Double Seq say so and leave it be.
+    seq::set_length(p, 128 * 3840, 128 * 3840);
+    CHECK(!seqr.half_speed(true) && !seqr.double_seq() && p.length == 128 * 3840 && p.events[1].tick == 480);
+    seq::set_length(p, 3840, 128 * 3840);
     // Q and the time signature.
     seqr.set_division(1);
     CHECK(p.division == melodee::Division::SixteenthTriplet && seqr.page_steps() == 12);
@@ -638,6 +677,21 @@ void test_screens(app::MelodeeApp& melodee) {
     CHECK(p.events[1].pitch == 1 && has(h.status(), "job=TransposeBar"));
     h.button(Button::Right);
     CHECK(p.events[1].tick == 3840 + 24 && has(h.status(), "job=NudgeBar"));
+    // As a step held: long Plus an octave, long Right a whole step, Shift + Left a 96th of a quarter.
+    h.press(Button::Up);
+    std::this_thread::sleep_for(std::chrono::milliseconds(450));
+    h.lights();
+    h.release(Button::Up);
+    CHECK(p.events[1].pitch == 13 && has(h.status(), "job=TransposeBar"));
+    h.press(Button::Right);
+    std::this_thread::sleep_for(std::chrono::milliseconds(450));
+    h.lights();
+    h.release(Button::Right);
+    CHECK(p.events[1].tick == 3840 + 24 + 240 && has(h.status(), "job=NudgeBar"));
+    h.with(Button::Shift, [&] { h.button(Button::Left); });
+    CHECK(p.events[1].tick == 3840 + 24 + 240 - 10 && has(h.status(), "job=NudgeBar") && has(h.status(), "page=loop"));
+    p.events[1].tick = 3840 + 24;
+    p.events[1].pitch = 1;
     h.pad(5);
     CHECK(seq::notes_in(p, seq::bar_span(1, 3840), 41).size() == 16 && has(h.status(), "job=NoteOnBar"));
     // A bar held + another: the loop from one to the other (from bar 2: an editor's loop).
@@ -760,10 +814,24 @@ void test_screens(app::MelodeeApp& melodee) {
     CHECK(has(h.status(), "page=seq-pages") && has(h.status(), "job=SeqPages") && has(h.status(), "seq_page_name=SEQ"));
     h.knob(0, -2); // the length: two bars
     CHECK(seq::bars_of(seqr.pattern(), 3840) == 2);
+    {   // Delete and Copy on a page with nothing of its own to delete or copy: the pattern stays, as it is.
+        unsigned number = seqr.number(0);
+        seqr.pattern().add(note(0, 36));
+        size_t notes = seqr.pattern().events.size();
+        h.button(Button::Delete);
+        CHECK(seqr.pattern().events.size() == notes && notes > 0 && melodee.studio().message == "DELETE: ON PLAY");
+        h.button(Button::Copy);
+        CHECK(seqr.number(0) == number && melodee.studio().message == "COPY: ON PLAY");
+    }
     h.button(Button::MainPush);
     CHECK(has(h.status(), "page=seq-jobs"));
     h.button(Button::MainPush); // Half Seq
-    CHECK(seq::bars_of(seqr.pattern(), 3840) == 1 && has(h.status(), "page=seq-pages"));
+    CHECK(seq::bars_of(seqr.pattern(), 3840) == 1 && has(h.status(), "page=seq-pages") && melodee.studio().message == "1 BARS");
+    h.button(Button::MainPush);
+    h.wheel(1);
+    h.button(Button::MainPush); // Double Seq: the same words as Loop held + Right
+    CHECK(seq::bars_of(seqr.pattern(), 3840) == 2 && melodee.studio().message == "2 BARS");
+    seqr.half_seq();
     h.with(Button::Shift, [&] { h.wheel(1); h.wheel(1); });
     CHECK(has(h.status(), "seq_page_name=ROLL") && has(h.status(), "job=Page"));
     h.wheel(1);
@@ -805,6 +873,7 @@ void test_more(app::MelodeeApp& melodee) {
     h.render(40);
     uint8_t info[272] {};
     CHECK(schwung_move_info(info, sizeof info) == 1 && info[13] == 1);
+    size_t steps_before = melodee.studio().history.size();
     h.button(Button::Rec);
     h.render(2);
     CHECK(has(h.status(), "rec=1") && has(h.status(), "click_heard=1"));
@@ -826,6 +895,26 @@ void test_more(app::MelodeeApp& melodee) {
     h.button(Button::Rec);
     h.render(2);
     CHECK(has(h.status(), "rec=0") && has(h.status(), "click_heard=0"));
+    // The take, its motion and repeats, is one undo step (REC); Undo takes it all out.
+    CHECK_SAID(melodee.studio().history.size() == steps_before + 1 && !melodee.studio().step_held(), melodee.studio().history.size() - steps_before);
+    CHECK(melodee.studio().undo() && melodee.studio().last_step == "REC" && p.events.size() == before && p.lane_points(cutoff, 0) == 0);
+    CHECK(melodee.studio().redo() && p.events.size() >= before + 3);
+    // Undo while recording: the take so far goes; the recording goes on, its rest a step of its own.
+    h.button(Button::Rec);
+    h.render(2);
+    size_t had = p.events.size();
+    h.render(30);
+    h.pad(6);
+    h.render(2);
+    CHECK_SAID(p.events.size() > had, h.status());
+    CHECK(melodee.studio().undo() && melodee.studio().last_step == "REC" && p.events.size() == had && has(h.status(), "rec=1") && melodee.studio().step_held());
+    // A take landing while Rec runs (a sample, a loop): it lands at once, a step of its own, the take held on after it.
+    bool landed = false;
+    melodee.studio().land_step([&] { landed = true; });
+    CHECK(landed && has(h.status(), "rec=1") && melodee.studio().step_held());
+    h.button(Button::Rec);
+    h.render(2);
+    CHECK(has(h.status(), "rec=0") && !melodee.studio().step_held());
     h.button(Button::Play);
     h.render(2);
     CHECK(schwung_move_info(info, sizeof info) == 1 && info[13] == 0);
@@ -836,6 +925,7 @@ void test_more(app::MelodeeApp& melodee) {
     p.add(note(0, 36, 100));
     p.add(note(480, 36, 100));
     p.add(note(960, 38, 100));
+    p.add(note(3600, 40, 100)); // the last step: INSERT STEP takes it into a second bar, whole
     seqr.sync(0, 30);
     h.with(Button::Shift, [&] { h.button(Button::Loop); });
     h.with(Button::Shift, [&] { for (int n = 0; n < 9; ++n) h.wheel(-1); h.wheel(1); h.wheel(1); }); // the pages open where they were left: back to ROLL
@@ -851,9 +941,9 @@ void test_more(app::MelodeeApp& melodee) {
     roll_job(14); // RAMP DOWN over them
     CHECK(p.events[0].velocity == 100 && p.events[1].velocity == 50);
     roll_job(15); // INSERT STEP at the focus's: everything a step later
-    CHECK(p.events[0].tick == 240 && p.events[2].tick == 1200);
+    CHECK(p.events[0].tick == 240 && p.events[2].tick == 1200 && p.events[3].tick == 3840 && p.length == 2 * 3840);
     h.button(Button::Delete); // the note in focus erased
-    CHECK(p.events.size() == 2);
+    CHECK(p.events.size() == 3);
     h.button(Button::Back);
     // A chord pad (a note track's chord or Keys & Scale pad, which instruments' audio path stamps): every key recorded.
     {
@@ -998,6 +1088,111 @@ void test_links() {
     app::MelodeeApp again("build/test-samples", home, "build/test-no-modules");
     const auto& project = again.studio().project();
     CHECK(project.scene == 1 && project.tracks[1].in_scene[2] == 3 && project.tracks[0].in_scene[2] == melodee::scene_off);
+}
+
+// Session's arrangement (the UX audit, 2026-12-11): a held pad and a pad of another row launches that one too (the
+// Move's slide down a scene), its own row still chains; Copy and Delete the selected pattern; Shift + Copy the column
+// (each track's pattern, the sequence's tempo) into the next empty column, Shift + Delete clears the column.
+void test_session_arrangement() {
+    std::string home = "build/test-home-session-arrangement";
+    std::filesystem::remove_all(home);
+    std::filesystem::create_directories(home + "/Projects");
+    app::MelodeeApp melodee("build/test-samples", home, "build/test-no-modules");
+    Session session;
+    melodee.attach(session);
+    melodee.audio_opened(AudioFormat {});
+    CHECK(melodee.restore_now().empty());
+    Hands h {melodee};
+    auto& seqr = melodee.studio().sequencer();
+    auto& project = melodee.studio().project();
+    for (auto [t, n] : {std::pair<unsigned, unsigned>{0, 0}, {0, 1}, {1, 0}, {1, 1}}) {
+        auto& p = seqr.pattern(t, n);
+        p.length = seqr.bar_ticks();
+        p.free = false;
+        p.events.push_back(note(n * 240, uint8_t(t ? 60 : melodee::sampler_first_note)));
+        seqr.sync(t, n);
+    }
+    CHECK(project.tracks[0].used() && project.tracks[1].used());
+    h.button(Button::Menu);
+    CHECK(has(h.status(), "page=session"));
+    // Slide: track 1's pattern 2 held, then track 2's pattern 2 (the row below): launched, no chain.
+    h.pad_down(24 + 1);
+    h.pad_down(16 + 1);
+    CHECK(seqr.number(0) == 1 && seqr.number(1) == 1 && has(h.status(), "job=ChainPattern"));
+    h.pad_up(16 + 1);
+    h.pad_up(24 + 1);
+    CHECK(!project.tracks[0].chained() && !project.tracks[1].chained() && has(h.status(), "page=session"));
+    auto stop = [&] { // a launch from stopped started the transport: stopped again
+        h.render(2);
+        if (melodee.studio().playing()) { h.button(Button::Play); h.render(2); }
+        CHECK(!melodee.studio().playing());
+    };
+    stop();
+    // The same row: a chain, as before.
+    h.pad_down(24 + 0);
+    h.pad(24 + 1);
+    h.pad_up(24 + 0);
+    CHECK(project.tracks[0].chained() && project.tracks[0].chain_count == 2);
+    stop();
+    // Copy: track 1's selected pattern (1) into its next empty one (3), launched; Delete clears it.
+    CHECK(melodee.studio().track() == 0 && seqr.number(0) == 0);
+    h.button(Button::Copy);
+    CHECK(seqr.number(0) == 2 && seqr.pattern(0, 2).events.size() == 1 && has(h.status(), "job=DuplicatePattern"));
+    h.button(Button::Delete);
+    CHECK(seqr.pattern(0, 2).empty() && has(h.status(), "job=DeleteCurrentPattern") && has(h.status(), "page=session"));
+    // Shift + Copy: column 1 (its sequence with a tempo) into the next empty column.
+    h.pad(24 + 0);
+    stop();
+    CHECK(seqr.number(0) == 0);
+    project.scenes[0].tempo = 1000;
+    project.scenes[0].colour = 3;
+    h.with(Button::Shift, [&] { h.button(Button::Copy); });
+    CHECK(has(h.status(), "job=CopyScene"));
+    int column = -1;
+    for (unsigned n = 1; n < melodee::pattern_count && column < 0; ++n) if (project.scenes[n].tempo == 1000) column = int(n);
+    CHECK_SAID(column > 1, "column " << column);
+    if (column > 1) {
+        const unsigned c = unsigned(column);
+        CHECK(project.scenes[c].colour == 3 && seqr.pattern(0, c).events.size() == 1 && seqr.pattern(1, c).events.size() == 1);
+        CHECK(seqr.pattern(0, c).events[0].key == melodee::sampler_first_note && seqr.pattern(1, c).events[0].key == 60);
+    }
+    // Shift + Delete: column 1 cleared, its sequence too; the copy stays.
+    h.with(Button::Shift, [&] { h.button(Button::Delete); });
+    CHECK(has(h.status(), "job=ClearScene") && seqr.pattern(0, 0).empty() && seqr.pattern(1, 0).empty() && project.scenes[0].plain());
+    CHECK(column > 1 && seqr.pattern(0, unsigned(column)).events.size() == 1);
+    // Elsewhere, Shift + Copy and Shift + Delete stay free: Play's patterns untouched.
+    h.button(Button::Menu);
+    CHECK(has(h.status(), "page=kit-play"));
+    h.with(Button::Shift, [&] { h.button(Button::Delete); });
+    CHECK(seqr.pattern(0, 1).events.size() == 1);
+    // Copy or Delete held + a track button (the bank's four): Delete asks, that button again says yes, another no;
+    // Copy, the first then the second, asking when the second has something, that button again says yes.
+    auto& studio = melodee.studio();
+    using app::TrackKind;
+    if (studio.kind(3) == TrackKind::Empty) CHECK(studio.new_track(3, TrackKind::Kit));
+    h.press(Button::Delete);
+    h.button(Button::Row4);
+    CHECK(has(h.status(), "page=delete-track") && has(h.status(), "job=ClearTrack"));
+    h.release(Button::Delete);
+    h.button(Button::Row3); // another: no
+    CHECK(!has(h.status(), "page=delete-track") && studio.kind(3) != TrackKind::Empty);
+    h.press(Button::Delete);
+    h.button(Button::Row4);
+    h.button(Button::Row4); // the same again: yes
+    h.release(Button::Delete);
+    CHECK(studio.kind(3) == TrackKind::Empty && has(h.status(), "page=kit-play"));
+    h.press(Button::Copy);
+    h.button(Button::Row1);
+    h.button(Button::Row4); // empty: copied at once
+    h.release(Button::Copy);
+    CHECK(studio.kind(3) == TrackKind::Kit && studio.track() == 0 && has(h.status(), "job=CopyTrack"));
+    h.press(Button::Copy);
+    h.button(Button::Row1);
+    h.button(Button::Row4); // used: asked
+    CHECK(has(h.status(), "page=copy-track"));
+    h.button(Button::Row4); // yes
+    h.release(Button::Copy);
+    CHECK(studio.kind(3) == TrackKind::Kit && has(h.status(), "page=kit-play") && studio.track() == 0);
 }
 
 // A keygroup's lanes (keys_play.cpp's knob_lane()): the knobs that move its sound are lanes of pad 1's values, as a
@@ -1297,6 +1492,7 @@ int main() {
     test_edits();
     test_app();
     test_links();
+    test_session_arrangement();
     test_keys_lanes();
     test_chord_hold();
     test_rebuild_keeps_rec();

@@ -11,7 +11,8 @@
 //   MIX            Shift + the wheel: the four strips; knobs 1-4 their
 //                  levels, 5-8 their pans
 //   Pads           a row a loop: record / overdub, play / stop on the
-//                  boundary (Shift: at once), undo / redo, held to clear;
+//                  boundary (Shift: at once), undo / redo, held to clear
+//                  (Delete held + any of the row's pads too);
 //                  the right 16 play the selected track
 //   Track buttons  pick the loop; Mute (+ Shift) with one mutes (solos) it;
 //                  held with the Volume knob, its level (the app's)
@@ -234,7 +235,7 @@ public:
     bool job(Job job, const bindings::Use& use) override {
         auto& desk = studio.loops();
         switch (job) {
-        case Job::Looper: studio.home(); return true; // Shift + Step 12 again: back to Play
+        case Job::Looper: studio.close(); return true; // Shift + Step 12 again: back where it was opened from, as Song's
         case Job::LoopPad: case Job::LoopPadNow: { // the audio thread did the rest, in the cycle it was read
             auto at = looper_pad(unsigned(use.index));
             if (at.loop >= 0) desk.pad(unsigned(at.loop), at.job, true, Studio::Clock::now());
@@ -262,6 +263,10 @@ public:
             // Mute, Shift + Mute, Copy or Delete + one of the right 16: the kit pad that pad plays (the last
             // pad's bank, as PlayPad), handed to Play on the pad Play shows it on, its bank brought into view.
             auto at = looper_pad(unsigned(use.index));
+            if (job == Job::ClearPad && at.loop >= 0) { // Delete held + a loop's pad: that loop cleared, as its clear pad held
+                if (desk.ask(Do::Clear, unsigned(at.loop))) studio.say(loop_tag(unsigned(at.loop)) + " CLEARED");
+                return true;
+            }
             if (at.loop >= 0 || at.track < 0 || studio.kind() != TrackKind::Kit) return true; // a loop's pad: nothing
             unsigned kit = studio.current().last_pad / 16 * 16 + unsigned(at.track);
             if (studio.move_pad_of(kit) < 0) studio.set_pad_bank(int(kit / 16));

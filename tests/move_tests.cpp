@@ -2810,9 +2810,9 @@ void test_copy_delete_lights() {
     CHECK(has(melodee.status(), "page=workflow "));
     CHECK(lit(0, 0));
     press_button(melodee, Button::Back);
-    with_shift(melodee, [&] { tap_step(melodee, 3); }); // Shift + Step 4: the Mixer
+    with_shift(melodee, [&] { tap_step(melodee, 3); }); // Shift + Step 4: the Mixer, its own Copy and Delete (a track's, with a step)
     CHECK(has(melodee.status(), "page=mixer "));
-    CHECK(lit(0, 0));
+    CHECK(lit(white_dim, white_dim));
     press_button(melodee, Button::Back);
     CHECK(has(melodee.status(), "page=kit-play ") && lit(white_dim, white_dim));
     press_button(melodee, Button::Menu); // Note/Session: Session, its own Copy and Delete (a pattern's, with a pad)
@@ -3183,7 +3183,7 @@ void test_sample_files() {
     options(4);
     CHECK(has(melodee.status(), "typing=1"));
     tap_pad(melodee, 7); // the keyboard's backspace, bottom right
-    turn_wheel(melodee, 63); // the strip's end: OK
+    turn_wheel(melodee, -1); // round from the first: OK
     press_button(melodee, Button::MainPush);
     settle();
     CHECK(has(melodee.status(), "typing=0"));
@@ -3414,6 +3414,12 @@ void test_chop_depth() {
     options(1); // Split
     CHECK(has(melodee.status(), "slices=40"));
     options(2); // Merge
+    CHECK(has(melodee.status(), "slices=39"));
+    // Shift + a pad: that slice selected and split in one press, quietly.
+    std::this_thread::sleep_for(std::chrono::milliseconds(320));
+    with_shift(melodee, [&] { tap_pad(melodee, 6); });
+    CHECK(has(melodee.status(), "page=chop") && has(melodee.status(), "slices=40") && has(melodee.status(), "slice=7 "));
+    options(2); // Merge it back
     CHECK(has(melodee.status(), "slices=39"));
     std::this_thread::sleep_for(std::chrono::milliseconds(320));
     with_shift(melodee, [&] { turn_wheel(melodee, 1); }); // the start from hit to hit
@@ -3739,14 +3745,63 @@ void test_kit_depth() {
     CHECK(has(status(), "page=copy-pad"));
     press_button(melodee, Button::MainPush);
     CHECK(has(status(), "page=kit-play"));
-    // Delete held: a pad with no notes is emptied; an empty pad closes the gap.
+    // Copy held, Plus moves the banks and keeps the pad picked: A01 onto B06 (empty), and no Duplicate as Copy goes.
+    hold(Button::Copy, [&] {
+        tap_pad(melodee, 0);
+        press_button(melodee, Button::Up);
+        CHECK(has(status(), " bank=1 ") && has(status(), "copy_from=0"));
+        tap_pad(melodee, 5);
+    });
+    CHECK(used(21) && !has(status(), "job=DuplicatePattern"));
+    press_button(melodee, Button::Down);
+    CHECK(has(status(), " bank=0 "));
+    // Delete held: a pad with no notes is emptied; an empty pad stays as it is.
     hold(Button::Delete, [&] { tap_pad(melodee, 5); });
     CHECK(!used(5));
     CHECK(play(5, 20) == 0);
     CHECK(melodee.load_now(loop, 3).empty()); // A04
-    hold(Button::Delete, [&] { tap_pad(melodee, 2); }); // A03, empty: A04 moves down onto it
-    CHECK(used(2) && !used(3));
+    hold(Button::Delete, [&] { tap_pad(melodee, 2); }); // A03, empty: nothing moves
+    CHECK(!used(2) && used(3) && studio.message == "PAD EMPTY");
+    // Shift + Delete held: an empty pad closes the gap, A04 down onto A03 (a pause first: two Shifts close together lock it).
+    std::this_thread::sleep_for(std::chrono::milliseconds(350));
+    with_shift(melodee, [&] { hold(Button::Delete, [&] { tap_pad(melodee, 2); }); });
+    CHECK(used(2) && !used(3) && studio.message == "GAP CLOSED");
     CHECK(play(2, 20) > to_s32(0.1f));
+    std::this_thread::sleep_for(std::chrono::milliseconds(350));
+    // The pad in focus in the Device View (A03): Mute held + push mutes it, dark grey though it is the last pad;
+    // Delete held + push empties its sound, its notes kept.
+    tap_pad(melodee, 2);
+    hold(Button::Mute, [&] { press_button(melodee, Button::MainPush); });
+    {
+        std::lock_guard<std::mutex> guard(studio.lock);
+        CHECK(studio.current().pads[2].used() && studio.current().pad_muted(2));
+    }
+    {
+        Lights lights;
+        melodee.lights(lights, App::Clock::now());
+        int shown = -1;
+        lights.update([&](const uint8_t* message) {
+            if ((message[0] & 0xf0) == 0x90 && message[1] == pad_first_note + 2) shown = message[2];
+            return true;
+        }, 1000);
+        CHECK(shown == colour::dark_grey);
+    }
+    hold(Button::Mute, [&] { press_button(melodee, Button::MainPush); });
+    {
+        std::lock_guard<std::mutex> guard(studio.lock);
+        CHECK(!studio.current().pad_muted(2));
+        melodee::Event note;
+        note.key = uint8_t(melodee::sampler_first_note + 2);
+        studio.patterns().at[studio.track()][studio.current().pattern].events.push_back(note);
+    }
+    hold(Button::Delete, [&] { press_button(melodee, Button::MainPush); });
+    CHECK(!used(2) && has(status(), "page=kit-play"));
+    {
+        std::lock_guard<std::mutex> guard(studio.lock);
+        CHECK(studio.patterns().at[studio.track()][studio.current().pattern].events.size() == 1);
+        studio.patterns().at[studio.track()][studio.current().pattern].events.clear();
+    }
+    CHECK(melodee.load_now(loop, 2).empty()); // A03 again, for what follows
     // Delete with notes: the notes go first, the sound stays.
     {
         std::lock_guard<std::mutex> guard(studio.lock);
@@ -3876,6 +3931,18 @@ void test_kit_depth() {
     CHECK(has(status(), "page=browser-options"));
     press_button(melodee, Button::Back);
     CHECK(has(status(), "page=load-samples"));
+    // A slow Shift + push: the options open first, and their first row, STAR / UNSTAR, takes the push.
+    std::this_thread::sleep_for(std::chrono::milliseconds(350));
+    melodee.surface(make_event(0xb0, button_cc(Button::Shift), 127));
+    {
+        Lights lights;
+        melodee.lights(lights, std::chrono::steady_clock::now() + std::chrono::milliseconds(500));
+    }
+    CHECK(has(status(), "page=browser-options"));
+    studio.message.clear();
+    press_button(melodee, Button::MainPush);
+    melodee.surface(make_event(0xb0, button_cc(Button::Shift), 0));
+    CHECK(has(status(), "page=load-samples") && studio.message.find("STAR") != std::string::npos);
     press_button(melodee, Button::Back);
     press_button(melodee, Button::Up);
     press_button(melodee, Button::Up);
@@ -4168,6 +4235,15 @@ void test_looper() {
         AudioBlock in {}, out {};
         for (int block = 0; block < 4; ++block) { out.fill(0); melodee.render(in, out); }
         CHECK(loop_field(melodee.status(), 1) == "EMPTY");
+        // Delete held + any pad of a loop's row: that loop cleared at once, nothing recorded (its record pad here).
+        melodee.surface(make_event(0xb0, button_cc(Button::Delete), 127));
+        melodee.audio_event(make_event(0x90, pad_note(24), 100));
+        melodee.surface(make_event(0x90, pad_note(24), 100));
+        melodee.audio_event(make_event(0x80, pad_note(24), 0));
+        melodee.surface(make_event(0x80, pad_note(24), 0));
+        melodee.surface(make_event(0xb0, button_cc(Button::Delete), 0));
+        for (int block = 0; block < 4; ++block) { out.fill(0); melodee.render(in, out); }
+        CHECK(has(melodee.status(), "job=ClearPad") && loop_field(melodee.status(), 1) == "EMPTY");
         // Off: the loops' folder goes with the next save.
         CHECK(studio.loops().remote("off") == "ok");
         {

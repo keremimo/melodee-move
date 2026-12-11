@@ -92,7 +92,7 @@ constexpr uint16_t none = 0, shift = 1 << 0, track = 1 << 1, step = 1 << 2, pad 
     X(Nothing) \
     X(PlayPad) X(PlayNote) X(PlayPitch) X(Aftertouch) X(SelectPadQuietly) X(PlaySlice) X(TypeKey) X(RecordPad) \
     X(LaunchPattern) X(PasteBounced) X(SelectProject) X(ProjectOptions) X(PadLevel) X(ProjectVolume) \
-    X(CopyPad) X(CopyPattern) X(CopyProject) X(ClearPad) X(DeletePattern) X(DeleteProject) X(RemoveCut) X(MutePad) \
+    X(CopyPad) X(CopyPattern) X(CopyProject) X(ClearPad) X(ClosePadGap) X(DeletePattern) X(DeleteProject) X(RemoveCut) X(SplitSlice) X(MutePad) \
     X(NoteOnStep) X(NoteOnBar) X(QuantizePad) \
     X(ToggleStep) X(ClearStep) X(StepVelocity) X(StepLength) X(StepLengthTo) X(TransposeStep) X(TransposeStepOctave) \
     X(NudgeStep) X(NudgeStepFine) X(NudgeStepWhole) X(StepMotion) X(SelectBar) X(LoopRange) X(OneBarLoop) \
@@ -100,6 +100,7 @@ constexpr uint16_t none = 0, shift = 1 << 0, track = 1 << 1, step = 1 << 2, pad 
     X(TypeDigit) X(PickTrack) \
     X(Projects) X(Setup) X(Workflow) X(Mixer) X(Tempo) X(Metronome) X(Groove) X(SixteenPitches) X(KeysAndScales) \
     X(FullVelocity) X(Repeat) X(Looper) X(Song) X(NewPattern) X(DoubleLoop) X(Quantize) \
+    X(HalfLoop) X(PatternSpeed) X(TransposePattern) X(TransposePatternOctave) X(ClearStepNotes) \
     X(SelectTrack) X(PeekTrack) X(TrackLevel) X(TrackOptions) X(MuteTrack) X(SoloTrack) X(CopyTrack) X(ClearTrack) \
     X(TurnKnob) X(ShowKnob) X(TurnKnobFine) X(SecondParameter) X(DeleteMotion) X(ToggleMotion) X(TurnMainEffect) \
     X(MainVolume) X(ShowMeter) \
@@ -121,7 +122,8 @@ constexpr uint16_t none = 0, shift = 1 << 0, track = 1 << 1, step = 1 << 2, pad 
     X(SongPick) X(SongCopyClip) X(SongDeleteClip) X(SongMuteClip) X(SongBar) X(SongLoopRange) X(SongCursor) X(SongPush) \
     X(SongMarker) X(SongDuplicate) X(SongDelete) X(SongLoopClip) X(SongPage) X(SongMarkerJump) X(PlaySong) X(RestartSong) \
     X(RecordSong) X(SongExport) X(TakeJam) X(Print) X(PrintPattern) X(PrintBank) X(PrintTurn) X(PrintPush) \
-    X(RecordPadUp) X(SliceOptions) X(JumpHit) X(DeleteFile) X(StarFile)
+    X(RecordPadUp) X(SliceOptions) X(JumpHit) X(DeleteFile) X(StarFile) \
+    X(CopyScene) X(ClearScene) X(SongMarkerName) X(SongMarkerRemove)
 
 enum class Job : uint8_t {
 #define MELODEE_JOB_ENUM(name) name,
@@ -187,7 +189,8 @@ Mapped map(const move::Input& input);
 // Presses, taps, holds and double presses from the surface's edges, and
 // what is held. Shift is held while down or locked (a double press locks it,
 // any press unlocks it); a locked Shift is not held for Play, as on the
-// Move (Shift + Play restarts only with Shift down).
+// Move (Shift + Play restarts only with Shift down), nor for Back, nor for
+// a pad alone where lock_spares_pads() says pads play.
 class Gestures {
 public:
     using Clock = std::chrono::steady_clock;
@@ -202,6 +205,9 @@ public:
     uint16_t held(Control for_control = Control::Count) const;
     int held_step() const;
     bool shift_locked() const { return locked; }
+    // Pads where a locked Shift leaves them playing (a kit's Play screen,
+    // the app's to say): a pad with nothing else held is no Shift + pad there.
+    void lock_spares_pads(bool spare) { spare_pads = spare; }
     void reset();
     // A control still down whose press did its job: its let-go is no tap.
     void spend(Control control, int index);
@@ -219,7 +225,7 @@ private:
     std::vector<Down> downs;
     struct Last { Control control = Control::Count; int index = 0; Clock::time_point at {}; };
     Last last_press;
-    bool locked = false, shift_down = false;
+    bool locked = false, shift_down = false, spare_pads = false;
     void mark_used();
 };
 

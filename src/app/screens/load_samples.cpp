@@ -16,8 +16,8 @@
 // 2026-11-23); an MPC drum program (.xpm, .xty) opens the LOAD KIT sheet
 // (load_kit.cpp); a Melodee project (.mldp, Save Kit's Kits/<name>.mldp
 // among them) is a KIT, its first kit loaded whole onto the track, as the Set
-// Overview's LOAD KIT; Shift held the browser's options (Save Sample, Save
-// Bank, Save Kit). A Standard MIDI File's notes load onto the track's pattern
+// Overview's LOAD KIT; Shift held the browser's options (Star / Unstar, Save
+// Sample, Save Bank, Save Kit). A Standard MIDI File's notes load onto the track's pattern
 // playing (song_desk.h, as Melodee's browser loads one).
 #include "app/instruments.h"
 #include "app/sampling.h"

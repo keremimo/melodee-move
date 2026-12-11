@@ -272,6 +272,13 @@ public:
     using Screen::Screen;
     bindings::Screen screen_kind() const override { return bindings::Screen::Mixer; }
     void enter() override { if (half != subs_bank) half = int(studio.track() / 8); taken.assign(64, 0.0f); }
+    // Copy and Delete held or let go: the sixteen tracks' (its copy begun ends as Copy is let go).
+    void input(const move::Input& input) override {
+        if (input.kind != move::Input::Kind::Button) return;
+        const auto button = move::Button(input.index);
+        if (button == move::Button::Copy || button == move::Button::Delete)
+            if (auto* sixteen = studio.screen("tracks")) sixteen->input(input);
+    }
 
     bool job(Job job, const bindings::Use& use) override {
         switch (job) {
@@ -284,6 +291,10 @@ public:
             return true;
         case Job::SelectTrack: // a track button: that track of the bank in view, the Mixer staying (Kerem, 2026-12-09)
             pick_track(ui::bank_of(studio.track()) * ui::tracks_a_bank + unsigned(use.index));
+            return true;
+        case Job::CopyTrack: case Job::ClearTrack: // Copy or Delete + a step: as on the sixteen tracks (tracks.cpp), asked over the Mixer
+            if (half == subs_bank) return true; // the submixes' steps: no track to copy or delete
+            if (auto* sixteen = studio.screen("tracks")) sixteen->job(job, use);
             return true;
         case Job::MuteStep: case Job::SoloStep: { // on the submixes: Mute + a step mutes it, Shift + Mute + a step solos it
             if (half != subs_bank || (use.held & bindings::held::track)) return false; // a track button held: the tracks
@@ -1109,7 +1120,7 @@ public:
             else if (use.index == 1) mixing::flex(studio, 2, f.mix + use.delta);
             else if (use.index == 2) mixing::flex(studio, 3, use.delta > 0 ? 1 : 0);
             return true;
-        case Job::Mixer: studio.open("mixer"); return true; // round again
+        case Job::Mixer: studio.close(); studio.close(); return true; // the round ends outside: Flex Beat, then the Mixer under it, close, as Shift + Step 12 and 13 leave theirs
         case Job::Back: studio.close(); return true;
         default: return (use.held & bindings::held::step) || job == Job::ToggleStep;
         }

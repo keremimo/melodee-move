@@ -81,6 +81,10 @@ void toggle_pad_mute(Studio& studio, unsigned track, unsigned pad);
 // soloed already, the kit back as it was.
 void solo_pad(Studio& studio, unsigned track, unsigned pad);
 void unmute_all(Studio& studio);
+// Shift + Mute's first press while anything is soloed (a track, a submix, a kit pad): only the solos let go, a pad's
+// solo giving the kit back its mutes from before it. False: nothing was soloed (then unmute_all()).
+bool any_solo(Studio& studio);
+bool lift_solos(Studio& studio);
 
 // ---------------------------------------------------------------- the mixer's strip and submixes
 //

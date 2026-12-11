@@ -112,6 +112,9 @@ private:
     std::unique_ptr<Studio> own;
     bindings::Gestures gestures;
     std::bitset<4> rows_down;           // the track buttons held
+    int button_copy = -1;               // Copy held + a track button: the track to copy, until Copy is let go
+    bool track_asked() const;           // a track's question (copy-track, delete-track) on top
+    bool track_by_button(bindings::Job job, unsigned track); // Copy or Delete held + a track button (the sixteen's jobs)
     Clock::time_point held_at {};       // since when
     unsigned volume_track = 0;          // whose volume is shown
     int volume_loop = -1;               // on the Looper: the loop's (L1-L4), not a track's

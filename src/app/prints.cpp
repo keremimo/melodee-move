@@ -80,7 +80,8 @@ bool changes_print(bindings::Job job) {
     case Job::StepLength: case Job::StepLengthTo: case Job::TransposeStep: case Job::TransposeStepOctave: case Job::NudgeStep:
     case Job::NudgeStepFine: case Job::NudgeStepWhole: case Job::StepMotion: case Job::Record: case Job::Quantize: case Job::DoubleLoop:
     case Job::ClearBar: case Job::CopyStep: case Job::CopyBar: case Job::BarLength: case Job::BarVelocity: case Job::TransposeBar:
-    case Job::NudgeBar: case Job::LoopLength: case Job::LoopLengthFine:
+    case Job::NudgeBar: case Job::LoopLength: case Job::LoopLengthFine: case Job::HalfLoop: case Job::PatternSpeed: case Job::TransposePattern:
+    case Job::TransposePatternOctave: case Job::ClearStepNotes:
         return true;
     default:
         return false;

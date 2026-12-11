@@ -31,7 +31,7 @@ public:
     // An effect item's jobs: its knobs, its push (the browser; a Schwung
     // effect's pages, as Schwung's click on a box), Shift + push (its options;
     // a Schwung effect swapped), Mute, Delete and Copy held + push, Shift +
-    // turn (a Schwung effect moved along the chain). False: not an effect
+    // turn (the effect moved along the chain). False: not an effect
     // item's job.
     bool job(const Item& item, bindings::Job job, const bindings::Use& use);
     void input(const move::Input& input); // Copy let go: a pending paste forgotten
@@ -52,7 +52,7 @@ public:
     bool mix_lane(unsigned track, unsigned which, unsigned& param, unsigned& pad) const;
     std::string mix_bottom() const { return pad_sends ? "SND" : "MIX"; } // the rail's
     // How far the effect in focus moved along its chain (Shift + the wheel on
-    // a Schwung effect) since last asked: the screen's focus follows it.
+    // an effect) since last asked: the screen's focus follows it.
     int take_moved() { int way = moved; moved = 0; return way; }
     // FX options' MOVE LEFT / RIGHT (Desk::moved), taken once: where the moved
     // effect is now among `items`; -1 if none moved, or it is not among them.

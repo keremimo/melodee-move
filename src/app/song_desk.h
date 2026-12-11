@@ -68,6 +68,8 @@ public:
     bool set_pattern(int index, int pattern);          // the clip's pattern (knob 1)
     bool set_bars(int index, int bars);                // the clip's length (knob 2), 1..128
     bool marker(unsigned bar);                         // a marker, or on one its next name (past the last: gone)
+    bool name_marker(unsigned bar, int way);           // the marker on `bar` `way` names on (back when negative), round; false: none there
+    bool remove_marker(unsigned bar);                  // the marker on `bar` gone; false: none there
     int marker_jump(unsigned from, int way) const;     // the next marker's bar that way (clip edges with none); -1 none
     // The tempo lane (TMPL): a point on `bar` (tenths of a BPM; under 30 BPM none there), its shape.
     bool set_bar_tempo(unsigned bar, int tenths);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
 #include "app/screens/common.h"
+#include "app/sequencer.h"
 #include "melodee/engine/arp.h"
 #include "melodee/model/chords.h"
 #include "melodee/model/midi_track.h"
@@ -68,6 +69,10 @@ inline void note_page_turn(Studio& studio, unsigned t, NotePage page, unsigned n
         case 5: flip(track.arp_latch); break;
         default: return;
         }
+        // One rate for the arp and Note Repeat (Shift + Step 11 shows the same),
+        // and never both on: ARP on turns Repeat off, so the page is what plays.
+        if (n == 0 || n == 2)
+            studio.sequencer().set_repeat(t, track.arp || track.repeat, track.arp ? 1u + track.arp_mode : 0u, track.arp_rate);
         studio.send_arp(t);
         return;
     case NotePage::Chord:

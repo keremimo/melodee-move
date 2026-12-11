@@ -6,7 +6,8 @@
 // Session lays clips out (a row a track); the steps sixteen bars, as Loop
 // Mode has them: a step moves the cursor there, a step held and another sets
 // the loop. The wheel moves the cursor a bar; its push opens the clip's jobs
-// (song_clip.cpp) or, on empty time, places a clip; Shift + push a marker.
+// (song_clip.cpp) or, on empty time, places a clip; Shift + push a marker,
+// Shift + turn its name either way, Delete held + push removes it.
 // Copy, Delete and Loop act on the clip under the cursor, Copy held, Delete
 // held and Mute held on the pad's clip. The pads are a grid of where they
 // lie, a row a lane beside its track button, as Session's: they stay
@@ -94,6 +95,13 @@ public:
             else desk.place(track, desk.cursor);
             return true;
         case Job::SongMarker: desk.marker(desk.cursor); return true;
+        case Job::SongMarkerName: // Shift + turn: the marker under the cursor through the names, either way
+            if (!desk.name_marker(desk.cursor, use.delta)) studio.say("NO MARKER HERE");
+            return true;
+        case Job::SongMarkerRemove: // Delete held + push: the marker under the cursor gone
+            if (desk.remove_marker(desk.cursor)) studio.say("MARKER REMOVED");
+            else studio.say("NO MARKER HERE");
+            return true;
         case Job::SongDuplicate: desk.duplicate(desk.clip_here(track)); return true;
         case Job::SongDelete: desk.erase(desk.clip_here(track)); return true;
         case Job::SongLoopClip: desk.loop_clip(desk.clip_here(track)); return true;

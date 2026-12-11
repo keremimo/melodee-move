@@ -190,6 +190,31 @@ void test_decisions() {
     CHECK(resolve({Screen::Mixer, Track::Kit}, use_of(Control::Step, Gesture::Press, held::track, 5)) == Job::PickTrack);
     CHECK(resolve({Screen::Mixer, Track::Kit}, use_of(Control::TrackButton, Gesture::Press, held::shift, 1)) == Job::TrackOptions);
     CHECK(resolve({Screen::Mixer, Track::Kit}, use_of(Control::WheelPush)) == Job::OpenChain);
+    // The arrangement's (the UX audit, 2026-12-11): Session's Copy and Delete the selected pattern, Shift with them the
+    // column; Shift + Copy and Shift + Delete stay free elsewhere. Copy or Delete held + a track button, or a step on the
+    // Mixer, the track. Song's markers: Shift + turn the name, Delete + push removes. PRINT's Left / Right its bank;
+    // the Looper's Delete + a loop's pad clears it.
+    const Where session {Screen::Session, Track::Kit}, song {Screen::Song, Track::Kit};
+    CHECK(resolve(session, use_of(Control::Copy, Gesture::Tap)) == Job::DuplicatePattern);
+    CHECK(resolve(session, use_of(Control::Delete, Gesture::Tap)) == Job::DeleteCurrentPattern);
+    CHECK(resolve(session, use_of(Control::Copy, Gesture::Press, held::shift)) == Job::CopyScene);
+    CHECK(resolve(session, use_of(Control::Delete, Gesture::Press, held::shift)) == Job::ClearScene);
+    CHECK(resolve(kit, use_of(Control::Copy, Gesture::Press, held::shift)) == Job::Nothing);
+    CHECK(resolve(kit, use_of(Control::Delete, Gesture::Press, held::shift)) == Job::Nothing);
+    CHECK(resolve(session, use_of(Control::Pad, Gesture::Press, held::pad, 3)) == Job::ChainPattern);
+    for (Screen s : {Screen::Play, Screen::Session, Screen::Song, Screen::Looper, Screen::Mixer}) {
+        CHECK(resolve({s, Track::Kit}, use_of(Control::TrackButton, Gesture::Press, held::copy, 1)) == Job::CopyTrack);
+        CHECK(resolve({s, Track::Synth}, use_of(Control::TrackButton, Gesture::Press, held::del, 1)) == Job::ClearTrack);
+        CHECK(resolve({s, Track::Kit}, use_of(Control::TrackButton, Gesture::Tap, held::copy, 1)) == Job::Nothing);
+    }
+    CHECK(resolve({Screen::Mixer, Track::Kit}, use_of(Control::Step, Gesture::Press, held::copy, 4)) == Job::CopyTrack);
+    CHECK(resolve({Screen::Mixer, Track::Audio}, use_of(Control::Step, Gesture::Press, held::del, 4)) == Job::ClearTrack);
+    CHECK(resolve(song, use_of(Control::WheelTurn, Gesture::Turn, held::shift)) == Job::SongMarkerName);
+    CHECK(resolve(song, use_of(Control::WheelPush, Gesture::Press, held::del)) == Job::SongMarkerRemove);
+    CHECK(resolve({Screen::Print, Track::Kit}, use_of(Control::Left)) == Job::PrintBank);
+    CHECK(resolve({Screen::Print, Track::Kit}, use_of(Control::Right)) == Job::PrintBank);
+    CHECK(resolve({Screen::Looper, Track::Synth}, use_of(Control::Pad, Gesture::Press, held::del, 0)) == Job::ClearPad);
+    CHECK(!pad_sounds({Screen::Looper, Track::Synth}, held::del, 0));
     // Capture is Recall; Shift + Sampling Audio Recall.
     CHECK(resolve(kit, use_of(Control::Capture)) == Job::Recall);
     CHECK(resolve(kit, use_of(Control::Capture, Gesture::Press, held::shift)) == Job::ClearRecall);
@@ -205,6 +230,16 @@ void test_decisions() {
     CHECK(resolve(pitches, use_of(Control::Pad, Gesture::Press, held::none, 3)) == Job::PlayPad);
     CHECK(resolve(pitches, use_of(Control::Pad, Gesture::Press, held::none, 31)) == Job::PlayPitch);
     CHECK(resolve(pitches, use_of(Control::Plus)) == Job::PitchesOctave);
+    // Copy held, Plus and Minus still move the banks (the copy's source kept, kit_play.cpp); Delete held empties,
+    // Shift + Delete held closes an empty pad's gap, quietly; Shift + a pad in Chop splits its slice, quietly.
+    CHECK(resolve(kit, use_of(Control::Plus, Gesture::Press, held::copy)) == Job::PadBank);
+    CHECK(resolve(kit, use_of(Control::Minus, Gesture::Press, held::copy)) == Job::PadBank);
+    CHECK(resolve(synth, use_of(Control::Plus, Gesture::Press, held::copy)) == Job::Nothing);
+    CHECK(resolve(kit, use_of(Control::Pad, Gesture::Press, held::del, 3)) == Job::ClearPad);
+    CHECK(resolve(kit, use_of(Control::Pad, Gesture::Press, held::shift | held::del, 3)) == Job::ClosePadGap);
+    CHECK(!pad_sounds(kit, held::shift | held::del, 3));
+    CHECK(resolve({Screen::Chop, Track::Kit}, use_of(Control::Pad, Gesture::Press, held::shift, 3)) == Job::SplitSlice);
+    CHECK(!pad_sounds({Screen::Chop, Track::Kit}, held::shift, 3));
     CHECK(resolve(kit, use_of(Control::Step, Gesture::Press, held::shift, 7)) == Job::SixteenPitches);
     // Shift + steps: the Move's, and Melodee's 4, 12, 13; Tempo on Step 5, Shift + Play restarts.
     const Job jobs[16] {Job::Projects, Job::Setup, Job::Workflow, Job::Mixer, Job::Tempo, Job::Metronome, Job::Groove, Job::SixteenPitches,
@@ -224,6 +259,10 @@ void test_decisions() {
     CHECK(resolve(kit, use_of(Control::Back, Gesture::Press, held::shift)) == Job::Quit);
     CHECK(resolve(kit, use_of(Control::Back)) == Job::Back);
     CHECK(resolve(kit, use_of(Control::Back, Gesture::Hold)) == Job::BackToPlay);
+    // The Overview's Back is a tap (opens the project picked), so its hold reaches Play opening nothing.
+    CHECK(resolve({Screen::Overview, Track::Kit}, use_of(Control::Back)) == Job::Nothing);
+    CHECK(resolve({Screen::Overview, Track::Kit}, use_of(Control::Back, Gesture::Tap)) == Job::Back);
+    CHECK(resolve({Screen::Overview, Track::Kit}, use_of(Control::Back, Gesture::Hold)) == Job::BackToPlay);
     // Typing takes all but the Volume knob and Shift + Back; Back deletes, held cancels.
     CHECK(resolve(typing, use_of(Control::Back, Gesture::Press, held::shift)) == Job::Quit);
     CHECK(resolve(typing, use_of(Control::Volume, Gesture::Turn)) == Job::MainVolume);
@@ -393,6 +432,14 @@ void test_gestures() {
         CHECK(length.size() == 1 && resolve(kit, length[0]) == Job::LoopLength);
         CHECK(g.feed(button(Button::Loop, false), t0 + 100ms).empty());
     }
+    {   // Copy held + Plus: the banks move, and Copy let go is no Duplicate (it was a modifier).
+        Gestures g;
+        g.feed(button(Button::Copy, true), t0);
+        auto bank = g.feed(button(Button::Up, true), t0 + 50ms);
+        CHECK(bank.size() == 1 && resolve(kit, bank[0]) == Job::PadBank);
+        g.feed(button(Button::Up, false), t0 + 80ms);
+        for (const auto& use : g.feed(button(Button::Copy, false), t0 + 120ms)) CHECK(resolve(kit, use) != Job::DuplicatePattern);
+    }
     {   // A double press: step 3 twice in Loop Mode, a one-bar loop.
         Gestures g;
         const Where loop {Screen::Loop, Track::Kit};
@@ -449,6 +496,26 @@ void test_gestures() {
         g.feed(button(Button::Shift, true), t0 + 3s);
         auto restart = g.feed(button(Button::Play, true), t0 + 3100ms);
         CHECK(restart.size() == 1 && resolve(kit, restart[0]) == Job::Restart);
+    }
+    {   // A locked Shift leaves a kit's pads playing where the app says pads play; Shift by hand,
+        // or another button held with the pad, keeps Shift + pad; elsewhere (typing's capitals) it stays held.
+        const Where typing {Screen::Typing, Track::Kit};
+        Gestures g;
+        g.feed(button(Button::Shift, true), t0);
+        g.feed(button(Button::Shift, false), t0 + 50ms);
+        g.feed(button(Button::Shift, true), t0 + 150ms);
+        g.feed(button(Button::Shift, false), t0 + 200ms);
+        CHECK(g.shift_locked());
+        CHECK(resolve(typing, use_of(Control::Pad, Gesture::Press, g.held(Control::Pad))) == Job::TypeKey && g.held(Control::Pad) == held::shift);
+        CHECK(resolve(kit, use_of(Control::Pad, Gesture::Press, g.held(Control::Pad))) == Job::SelectPadQuietly);
+        g.lock_spares_pads(true);
+        CHECK(g.held(Control::Pad) == held::none && resolve(kit, use_of(Control::Pad, Gesture::Press, g.held(Control::Pad))) == Job::PlayPad);
+        CHECK(g.held(Control::Step) == held::shift); // Shift + a step still
+        g.feed(button(Button::Mute, true), t0 + 1s);
+        CHECK(resolve(kit, use_of(Control::Pad, Gesture::Press, g.held(Control::Pad))) == Job::SoloPad);
+        g.feed(button(Button::Mute, false), t0 + 1100ms);
+        g.feed(button(Button::Shift, true), t0 + 2s); // a press unlocks; held by hand it is Shift + pad
+        CHECK(!g.shift_locked() && resolve(kit, use_of(Control::Pad, Gesture::Press, g.held(Control::Pad))) == Job::SelectPadQuietly);
     }
     {   // Touches and turns: Delete held + a knob touched deletes its motion, and Delete does not tap.
         Gestures g;

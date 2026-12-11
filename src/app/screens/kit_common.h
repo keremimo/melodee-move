@@ -35,7 +35,7 @@ inline bool blink_on() {
 // a pad with a sample dim in its colour and bright while it sounds, the last
 // pad bright in its colour (white while held or sounding, so a press flashes
 // and fades back to it: Kerem, 2026-11-21), a muted pad dark grey (the
-// Move's dim white), an empty one off;
+// Move's dim white), the last pad too, held or not; an empty one off;
 // `blinking` (a kit pad, or -1) blinks white. With 16 Pitches the right 16
 // are the last pad's pitches: the key's roots in the track's colour, its
 // other notes light grey.
@@ -54,12 +54,12 @@ inline void kit_pads(const Studio& studio, move::Lights& lights, int blinking = 
         const auto& sound = track.pads[unsigned(kit)];
         uint8_t shown = colour::off;
         if (kit == blinking) shown = blink_on() ? colour::white : sound.used() ? pad_colour(studio, sound, false) : colour::off;
+        else if (sound.used() && track.pad_muted(unsigned(kit))) shown = colour::dark_grey; // muted, the last pad too
         else if (unsigned(kit) == studio.pad()) {
             bool lit = (studio.pads_held >> at & 1) || sounding[unsigned(kit)];
             shown = lit ? colour::white : sound.used() ? pad_colour(studio, sound, true) : colour::dark_grey;
         }
         else if (!sound.used()) shown = colour::off;
-        else if (track.pad_muted(unsigned(kit))) shown = colour::dark_grey;
         else shown = pad_colour(studio, sound, sounding[unsigned(kit)]);
         lights.pad(at, shown);
     }

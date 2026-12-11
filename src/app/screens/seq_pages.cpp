@@ -40,6 +40,9 @@ enum class Page : unsigned { Pattern, Entry, Roll, Motion, Mod, Macros, Feel, Fo
 constexpr unsigned page_count = unsigned(Page::Count);
 const char* const page_tags[page_count] {"SEQ", "ENTR", "ROLL", "MOTN", "MOD", "MACR", "FEEL", "FOLW", "LANE"};
 
+// A pattern's swing (Melodee's 50 % straight, 66.7 % triplets) as the Move's
+// groove percent, 0 straight to 100 triplet sixteenths: Shift + Step 7's GROOVE.
+unsigned groove_percent(unsigned swing) { return unsigned(std::lround((int(swing) - 50) * 100.0 / (200.0 / 12.0))); }
 std::string tenths(unsigned value) { return std::to_string(value / 10) + "." + std::to_string(value % 10); }
 std::string key_name(unsigned key) { return note_name(int(key)); }
 std::string padded(const std::string& left, const std::string& right) {
@@ -203,10 +206,19 @@ private:
             studio.say("LANE CLEARED");
             return true;
         }
+        case Page::Pattern: case Page::Mod: case Page::Macros: case Page::Feel: case Page::Follow: case Page::Lane:
+            studio.say("DELETE: ON PLAY"); // the pattern is cleared on Play, not by a tap on a page with nothing of its own to delete
+            return true;
         default: return false; // the pattern, as on Play
         }
     }
     bool copy() {
+        switch (page) {
+        case Page::Pattern: case Page::Mod: case Page::Macros: case Page::Feel: case Page::Follow: case Page::Lane:
+            studio.say("COPY: ON PLAY"); // the pattern is duplicated on Play
+            return true;
+        default: break;
+        }
         if (page != Page::Roll) return false;
         auto& p = studio.sequencer().pattern();
         if (clipboard.empty()) {
@@ -488,7 +500,7 @@ Knob SeqPages::knob(unsigned k) const {
             const auto sp = melodee::speed_of(project.tracks[t].speed);
             const std::string shown = sp.den == 1 ? std::to_string(sp.num) : sp.num == 3 && sp.den == 2 ? std::string("1.5")
                                                                          : std::to_string(sp.num) + "/" + std::to_string(sp.den);
-            return {"SPEED", "X" + shown, fraction(project.tracks[t].speed, 0, int(melodee::speed_count) - 1)};
+            return {"TRK SPD", "X" + shown, fraction(project.tracks[t].speed, 0, int(melodee::speed_count) - 1)};
         }
         case 4: return {"BPM", project.pattern_tempo[n] ? tenths(project.pattern_tempo[n]) : "--", project.pattern_tempo[n] / 3000.0f};
         case 5: return {"FREE", p.is_free() ? "ON" : "OFF", p.is_free() ? 1.0f : 0.0f};
@@ -539,7 +551,7 @@ Knob SeqPages::knob(unsigned k) const {
         const auto& f = p.feel;
         switch (k) {
         case 0: return {"STRENGTH", std::to_string(f.strength), f.strength / 100.0f};
-        case 1: return {"SWING", std::to_string(f.swing), fraction(f.swing, 50, 75)};
+        case 1: return {"PAT SWG", std::to_string(groove_percent(f.swing)) + "%", fraction(f.swing, 50, 75)}; // as GROOVE shows the project's
         case 2: return {"HUMANIZE", std::to_string(f.humanize), f.humanize / 100.0f};
         case 3: return {"HUMAN VEL", std::to_string(f.humanize_velocity), f.humanize_velocity / 100.0f};
         case 4: return {"GROOVE", f.groove_from ? "P" + std::to_string(melodee::groove_pattern(f.groove_from) + 1) : "-", 0.0f};
@@ -595,11 +607,7 @@ public:
         case Job::ListPush:
             switch (row) {
             case 0: seq.half_seq(); break;
-            case 1: {
-                auto& p = seq.pattern();
-                if (melodee::double_pattern(p, studio.project().max_length())) { p.free = false; seq.sync(studio.track(), seq.number(studio.track())); }
-                break;
-            }
+            case 1: seq.double_seq(); break;
             case 2: seq.half_speed(true); break;
             case 3: seq.half_speed(false); break;
             default: seq.vary(unsigned(row - 4), (pages ? pages->vary_amount : 50) / 100.0); break;
@@ -685,7 +693,8 @@ private:
             if (row == 16) seq::clear_span(p, {from, from + q}, -1);
             for (auto& e : p.events)
                 if (e.tick >= from + (row == 16 ? q : 0)) e.tick = row == 15 ? e.tick + q : e.tick - q;
-            if (row == 15) seq::set_length(p, std::max(p.length, p.events.empty() ? p.length : p.events.back().tick + 1), studio.project().max_length());
+            if (row == 15 && !p.events.empty() && p.events.back().tick >= p.length) // a note pushed past the end: on to its whole bar
+                seq::set_length(p, (p.events.back().tick / bar + 1) * bar, studio.project().max_length());
             p.sort();
             pages->marks.clear();
             pages->edited();

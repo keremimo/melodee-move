@@ -30,7 +30,7 @@ public:
     void input(const move::Input& input) override {
         if (input.kind != move::Input::Kind::Button) return;
         auto button = move::Button(input.index);
-        if (button == move::Button::Copy) { copy_down = input.pressed; if (!input.pressed) { copy_from = -1; moving = false; } }
+        if (button == move::Button::Copy) { copy_down = input.pressed; copy_from = -1; moving = false; } // pressed, a copy begins afresh; let go, it ends
         if (button == move::Button::Delete) delete_down = input.pressed;
     }
     bool job(bindings::Job job, const bindings::Use& use) override {
@@ -74,10 +74,12 @@ public:
         }
         bool looping = studio.mode() == "looper"; // the Looper stays: a step picks the track its right 16 play (docs/UI.md)
         bool mixing = studio.top() && studio.top()->id() == "mixer"; // and the Mixer, as with its own steps (Kerem, 2026-12-09)
+        bool songing = studio.mode() == "song"; // and Song, its lane the track picked
         studio.select(t);
         if (!used) studio.open("new-track");
         else if (looping) studio.open("looper");
         else if (mixing) studio.open("mixer");
+        else if (songing) studio.open("song");
         return true;
     }
 

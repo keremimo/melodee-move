@@ -214,8 +214,10 @@ Chop), Kerem decides with that map. `docs/ui/tracks.png` is the sheet
   plays the steps show the selected track's playhead (a sixteenth a step)
   and the detail line the bar and beat (`3.2`). Shift + Play is the Move's
   retrigger, left to the bindings table.
-- **The Move's settings on Shift + a step**: with Shift held, Steps 5, 6
-  and 7 light (6 white while the metronome is on).
+- **The Move's settings on Shift + a step**: with Shift held, every step
+  with a Shift job lights: the places (1-5, 7, 9, 12, 13) dim, the one open
+  bright white; the switches (6, 8, 10, 11) bright while on; 14-16 in the
+  track's colour. The screen stays as it is.
   - **Tempo** (Shift + Step 5): the BPM large; the jogwheel sets it (Shift:
     tenths), knob 1 too; push confirms.
   - **Metronome** (Shift + Step 6): turns it on or off and shows it; the
@@ -1269,8 +1271,12 @@ hold the code to it. In short:
   selected one bright; an empty one dark.
 - **Steps, a track button held**: the sixteen tracks, each its colour, the
   selected one white, an empty one grey; Copy and Delete lit.
-- **Steps, Shift held**: Steps 5, 6, 7 (tempo, metronome, groove), 6 white
-  while the metronome is on.
+- **Steps, Shift held**: every step with a Shift job. Places (1 projects,
+  2 Setup, 3 Workflow, 4 Mixer, 5 tempo, 7 groove, 9 Keys & Scale, 12
+  Looper, 13 Song) dim, the one open bright white; switches (6 metronome, 8
+  16 Pitches, 10 Full Velocity, 11 Repeat / Arp) bright while on, dim off;
+  the pattern's actions (14, 15, 16) in the track's colour.
+- **Shift**: bright while held; blinking while locked (a double press).
 - **Steps, on tempo, metronome and groove**: the bar's beats, the one
   playing white.
 - **Track buttons, muted and soloed**: grey and blue, as on the Move.

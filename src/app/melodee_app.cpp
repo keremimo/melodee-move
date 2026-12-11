@@ -185,6 +185,40 @@ void MelodeeApp::type(char c) {
     studio.typed += studio.shift ? char(std::toupper(static_cast<unsigned char>(c))) : c;
 }
 
+bool MelodeeApp::track_asked() const {
+    const Screen* top = own->top();
+    return top && (top->id() == "copy-track" || top->id() == "delete-track");
+}
+
+// Copy held + a track button, then another: that track copied there (onto a used one, asked first); Delete held + a
+// track button: that track deleted, asked first. The sixteen tracks' own jobs (screens/tracks.cpp), as Copy or Delete
+// held + a step does them; the button asked about again (or the push) says yes.
+bool MelodeeApp::track_by_button(bindings::Job job, unsigned track) {
+    using bindings::Job;
+    auto& studio = *own;
+    Screen* sixteen = tracks();
+    if (!sixteen) return true;
+    bindings::Use use;
+    use.control = bindings::Control::Step;
+    use.index = int(track);
+    if (track_asked()) { sixteen->job(Job::PickTrack, use); button_copy = -1; return true; }
+    if (job == Job::ClearTrack) { sixteen->job(Job::ClearTrack, use); return true; }
+    if (job != Job::CopyTrack) return true;
+    if (button_copy < 0) { // the track to copy, then where it goes
+        if (studio.kind(track) == TrackKind::Empty) { studio.say("EMPTY TRACK"); return true; }
+        button_copy = int(track);
+        studio.say("COPY TRACK " + std::to_string(track + 1) + " TO?");
+        return true;
+    }
+    if (int(track) == button_copy) return true;
+    bindings::Use from = use;
+    from.index = button_copy;
+    button_copy = -1;
+    sixteen->job(Job::CopyTrack, from); // the sixteen's copy: the first, then the second (asks when it has something)
+    sixteen->job(Job::CopyTrack, use);
+    return true;
+}
+
 // The jobs that are the same on every screen.
 bool MelodeeApp::global(bindings::Job job, const bindings::Use& use) {
     using bindings::Job;
@@ -193,6 +227,8 @@ bool MelodeeApp::global(bindings::Job job, const bindings::Use& use) {
     switch (job) {
     // The track buttons: a tap selects, held the sixteen (drawn), a step picks.
     case Job::SelectTrack:
+        // A track's question on top (Copy or Delete held + a track button): the button asked about says yes, another no.
+        if (track_asked()) return track_by_button(Job::PickTrack, bank + unsigned(use.index));
         // The overview's: a track button opens the project picked (the Move enters Note Mode with the Set). The
         // Mixer's: the track selected, the Mixer staying (Kerem, 2026-12-09).
         if (auto* top = studio.top(); top && (top->screen_kind() == bindings::Screen::Overview || top->screen_kind() == bindings::Screen::Mixer) &&
@@ -208,12 +244,13 @@ bool MelodeeApp::global(bindings::Job job, const bindings::Use& use) {
         studio.options_track = bank + unsigned(use.index);
         if (again) top->enter();
         // A screen holding its step open below (STORE CHORD waiting for a pad): let go first, as a menu opens over the mode.
-        else if (studio.step_held()) studio.open("track-options");
+        else if (studio.step_held() && !studio.sequencer().take_held()) studio.open("track-options"); // a Seq Record take is no screen's: stacked as ever
         else studio.push("track-options");
         return true;
     }
     case Job::PeekTrack: return true;
     case Job::PickTrack: case Job::CopyTrack: case Job::ClearTrack: case Job::MoveTrack:
+        if (use.control == bindings::Control::TrackButton) return track_by_button(job, bank + unsigned(use.index));
         if (!holding()) return false; // the sixteen latched: the screen's
         if (auto* sixteen = tracks()) sixteen->job(job, use);
         return true;
@@ -254,7 +291,10 @@ bool MelodeeApp::global(bindings::Job job, const bindings::Use& use) {
         else studio.set_solo(t, !studio.project().tracks[t].mix.solo);
         return true;
     }
-    case Job::UnmuteAll: mixing::unmute_all(studio); studio.say("UNMUTED ALL"); return true;
+    case Job::UnmuteAll: // the solos first, if any; then every mute
+        if (mixing::lift_solos(studio)) studio.say("SOLOS OFF");
+        else { mixing::unmute_all(studio); studio.say("UNMUTED"); }
+        return true;
     case Job::ShowMeter: meter_until = Clock::time_point::max(); return true;
     case Job::Print: // a track button held + Sampling: its PRINT opens, over the mode it was asked from (Session, Song)
         if (holding() && held_track() != studio.track()) studio.select(held_track(), true);
@@ -318,7 +358,11 @@ bool MelodeeApp::global(bindings::Job job, const bindings::Use& use) {
     case Job::TypeKey: type(key_for_pad(unsigned(use.index))); return true;
     case Job::TypeDigit: type(step_keys[use.index]); return true;
     case Job::TypeBackspace: type('\b'); return true;
-    case Job::TypeTurn: studio.typing_strip = std::clamp(studio.typing_strip + use.delta, 0, int(strip().size()) - 1); return true;
+    case Job::TypeTurn: { // round: left from the first character is OK
+        const int keys = int(strip().size());
+        studio.typing_strip = ((studio.typing_strip + use.delta) % keys + keys) % keys;
+        return true;
+    }
     case Job::TypeDone: { // the strip's key in the box; OK finishes
         const auto& key = strip()[size_t(std::clamp(studio.typing_strip, 0, int(strip().size()) - 1))];
         if (key == "OK") studio.finish_typing(false);
@@ -448,10 +492,19 @@ void MelodeeApp::act(const bindings::Use& use) {
     studio.close_step(name);
 }
 
+// A locked Shift leaves a kit's pads playing on its Play screen (Shift + a pad
+// by hand still picks quietly) and Chop's slices playing (Shift + a pad by
+// hand still splits); typing's capitals and the rest keep it.
+static bool lock_spares_pads(const bindings::Where& at) {
+    if (at.screen == bindings::Screen::Chop) return true;
+    return at.screen == bindings::Screen::Play && (at.track == bindings::Track::Kit || at.track == bindings::Track::Pitches);
+}
+
 void MelodeeApp::settle() {
     auto& studio = *own;
     studio.shift = (gestures.held() & bindings::held::shift) != 0;
     auto at = where();
+    gestures.lock_spares_pads(lock_spares_pads(at));
     // On the Looper the left 16 pads are the loops' rows (the audio thread's,
     // through loop_pads()); whether the rest sound is a right-16 pad's row.
     bool looping = at.screen == bindings::Screen::Looper;
@@ -485,12 +538,14 @@ void MelodeeApp::surface(const move::SurfaceEvent& event) {
         touched_until = now + touch_linger;
     if (input.kind == Kind::Touch && !input.pressed && input.index == move::touch_master && meter_until == Clock::time_point::max())
         meter_until = now + touch_linger;
+    if (input.kind == Kind::Button && move::Button(input.index) == move::Button::Copy && !input.pressed) button_copy = -1;
     for (auto* shown : std::vector<Screen*>(studio.stack)) shown->input(input);
     if (holding())
         if (auto* sixteen = tracks()) sixteen->input(input);
     if (!studio.typing) studio.sequencer().input(event); // pads into Seq Record and Capture, steps held
     // Then the jobs.
     studio.shift = (gestures.held() & bindings::held::shift) != 0;
+    gestures.lock_spares_pads(lock_spares_pads(where()));
     for (const auto& use : gestures.feed(input, now)) act(use);
     settle();
 }
@@ -543,7 +598,9 @@ void MelodeeApp::lights(move::Lights& lights, Clock::time_point now) {
     }
     lights.button(Button::Mute, studio.current().mix.mute ? white_bright : white_dim);
     lights.button(Button::Play, studio.playing() ? colour::green : colour::dark_grey);
-    lights.button(Button::Shift, studio.shift ? white_bright : white_dim);
+    // Shift: bright while held; locked (a double press), blinking.
+    const bool shift_blink = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count() / 300 % 2;
+    lights.button(Button::Shift, gestures.shift_locked() ? (shift_blink ? white_bright : white_dim) : studio.shift ? white_bright : white_dim);
     // Copy and Delete lit where they do something, as the white buttons are: a row of the screen in view that taps
     // them or holds them with a pad, a step or the wheel's push (Play's, over Play, only where they reach it, or
     // where the screen on top does that job itself).
@@ -609,8 +666,17 @@ void MelodeeApp::lights(move::Lights& lights, Clock::time_point now) {
     settings_lights(lights, now); // Setup's pad lights, brightness and the light show
     if (holding()) {
         if (auto* sixteen = tracks()) sixteen->lights(lights); // the steps as the tracks, over the screen's
-    } else if (studio.shift) { // the steps with a Shift job that works and their icons (docs/MOVE_CONTROLS.md); the metronome bright when on
+    } else if (studio.shift) { // the steps with a Shift job that works and their icons (docs/MOVE_CONTROLS.md, "Steps, Shift held")
         auto at = where();
+        // A place (a screen a Shift + step opens) is open: on the stack.
+        auto open = [&](bindings::Job job) {
+            for (const auto& entry : registered_screens())
+                for (const auto& trigger : entry.triggers)
+                    if (trigger.job == job)
+                        for (const auto* screen : studio.stack)
+                            if (screen->id() == entry.id) return true;
+            return false;
+        };
         for (unsigned step = 0; step < step_count; ++step) {
             bindings::Use use;
             use.control = bindings::Control::Step;
@@ -620,10 +686,17 @@ void MelodeeApp::lights(move::Lights& lights, Clock::time_point now) {
             if (!row) { use.gesture = bindings::Gesture::Tap; row = bindings::find(at, use); } // a tap's job (Shift + Step 16)
             bool works = row && row->status == bindings::Status::Done;
             const auto& track = studio.current();
-            bool on = row && ((row->job == bindings::Job::Metronome && studio.click()) || (row->job == bindings::Job::FullVelocity && studio.full_velocity()) ||
-                              (row->job == bindings::Job::SixteenPitches && studio.pitches()) ||
-                              (row->job == bindings::Job::Repeat && (track.repeat || track.arp)));
-            lights.step(step, !works ? colour::off : on ? colour::white : colour::light_grey);
+            // Toggles bright when on, dim off; the pattern's actions in the track's colour; places dim, the open one bright.
+            uint8_t shown = colour::off;
+            if (works) switch (row->job) {
+                case bindings::Job::Metronome: shown = studio.click() ? colour::white : colour::light_grey; break;
+                case bindings::Job::FullVelocity: shown = studio.full_velocity() ? colour::white : colour::light_grey; break;
+                case bindings::Job::SixteenPitches: shown = studio.pitches() ? colour::white : colour::light_grey; break;
+                case bindings::Job::Repeat: shown = track.repeat || track.arp ? colour::white : colour::light_grey; break;
+                case bindings::Job::NewPattern: case bindings::Job::DoubleLoop: case bindings::Job::Quantize: shown = studio.colour_of(studio.track()).bright; break;
+                default: shown = open(row->job) ? colour::white : colour::light_grey; break;
+                }
+            lights.step(step, shown);
             lights.step_icon(step, works ? white_bright : 0);
         }
     }

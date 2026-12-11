@@ -614,9 +614,17 @@ void test_screens() {
     // ARP's knob 3 its rate.
     hand.shift([&] { hand.wheel(1); });
     CHECK(has(*rig.melodee, "midi_page=10"));
+    { std::lock_guard<std::mutex> hold(studio.lock); studio.current().repeat = true; } // Note Repeat on: ARP on turns it off
     hand.knob(0, 1);
     hand.knob(2, -2);
-    { std::lock_guard<std::mutex> hold(studio.lock); CHECK(studio.current().arp && studio.current().arp_rate == 2); }
+    { std::lock_guard<std::mutex> hold(studio.lock); CHECK(studio.current().arp && !studio.current().repeat && studio.current().arp_rate == 2); }
+    // One rate: Shift + Step 11 shows ARP's, and leaves it on.
+    { std::lock_guard<std::mutex> hold(studio.lock); CHECK(studio.current().repeat_rate == 2); }
+    hand.shift([&] { hand.step(10); });
+    CHECK(has(*rig.melodee, "repeat_rate=2 ") && has(*rig.melodee, "repeat_style=2"));
+    hand.press(Button::Back);
+    CHECK(has(*rig.melodee, "midi_page=10"));
+    { std::lock_guard<std::mutex> hold(studio.lock); CHECK(studio.current().arp && !studio.current().repeat); }
     std::this_thread::sleep_for(std::chrono::milliseconds(1700));
     snap(*rig.melodee, "arp");
     hand.shift([&] { hand.wheel(1); });

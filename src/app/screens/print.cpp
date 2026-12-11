@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // PRINT (a track button held + Sampling; docs/UI.md "Print and freeze",
 // Kerem's decision in docs/MOVE_CONTROLS.md): Melodee's PRINT sheet for that
-// track. The pads are its patterns of the bank in view (Plus / Minus: the
+// track. The pads are its patterns of the bank in view (Plus / Minus or Left / Right: the
 // bank of 32), numbered as the pad layout numbers the pads (pad_layout.h:
 // the Move's rows or two MPC banks), the ones with notes dim in the track's colour, the ones to
 // print ice; a pad takes one out or back. Knob 1 TAP (Post FX: engine and
@@ -66,7 +66,8 @@ public:
             return true;
         }
         case Job::PrintBank:
-            bank = unsigned(std::clamp(int(bank) + (use.control == bindings::Control::Plus ? 1 : -1), 0, int(melodee::pattern_count / bank_size) - 1));
+            bank = unsigned(std::clamp(int(bank) + (use.control == bindings::Control::Plus || use.control == bindings::Control::Right ? 1 : -1), 0,
+                                       int(melodee::pattern_count / bank_size) - 1)); // Plus or Right the next bank, Minus or Left the one before
             return true;
         case Job::PrintTurn: action = std::clamp(action + use.delta, 0, int(actions().size()) - 1); return true;
         case Job::TurnKnob: case Job::TurnKnobFine:
@@ -108,9 +109,11 @@ public:
             lights.pad(pad, colour);
         }
         for (unsigned step = 0; step < step_count; ++step) lights.step(step, colour::off);
-        for (auto button : {Button::Left, Button::Right, Button::Loop, Button::Copy, Button::Delete}) lights.button(button, 0);
+        for (auto button : {Button::Loop, Button::Copy, Button::Delete}) lights.button(button, 0);
         lights.button(Button::Up, bank + 1 < melodee::pattern_count / bank_size ? white_dim : 0);
         lights.button(Button::Down, bank ? white_dim : 0);
+        lights.button(Button::Right, bank + 1 < melodee::pattern_count / bank_size ? white_dim : 0);
+        lights.button(Button::Left, bank ? white_dim : 0);
         lights.button(Button::Back, white_dim);
         lights.button(Button::Sample, progress.busy ? colour::red : colour::light_grey);
     }
@@ -173,7 +176,7 @@ public:
 
     std::string status() const override {
         if (studio.top() != this) return {};
-        return " print_sheet=" + std::to_string(track + 1) + " print_action=" + std::to_string(action) + " print_chosen=" +
+        return " print_sheet=" + std::to_string(track + 1) + " print_bank=" + std::to_string(bank + 1) + " print_action=" + std::to_string(action) + " print_chosen=" +
                std::to_string(chosen_patterns().size());
     }
 

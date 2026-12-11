@@ -383,7 +383,8 @@ bool Sequencer::job(Job job, const bindings::Use& use) {
     unsigned t = studio.track(), n = number(t);
     // A short page (a triplet Q's twelve, a 3/4 bar's): the steps past it are dark and edit nothing (not the next page's).
     if (use.control == bindings::Control::Step && unsigned(use.index) >= page_steps() &&
-        (job == Job::ToggleStep || job == Job::ClearStep || job == Job::CopyStep || job == Job::NoteOnStep || job == Job::StepLengthTo))
+        (job == Job::ToggleStep || job == Job::ClearStep || job == Job::CopyStep || job == Job::NoteOnStep || job == Job::StepLengthTo ||
+         job == Job::ClearStepNotes))
         return true;
     int lane = lane_key();
     uint32_t q = p.q();
@@ -411,6 +412,13 @@ bool Sequencer::job(Job job, const bindings::Use& use) {
         unsigned step = clear ? unsigned(clear_on_tap) : step_of(unsigned(use.index));
         clear_on_tap = -1;
         if (clear && seq::clear_step(p, step, lane)) sync(t, n);
+        return true;
+    }
+    case Job::ClearStepNotes: { // Delete held + Step: the step's notes go, held or not (Loop Mode's Delete + Step clears a bar)
+        unsigned step = step_of(unsigned(use.index));
+        clear_on_tap = -1;
+        if (seq::clear_step(p, step, lane)) { sync(t, n); studio.say("STEP " + std::to_string(step % page_steps() + 1) + " CLEARED"); }
+        else studio.say("STEP IS EMPTY");
         return true;
     }
     case Job::StepVelocity: seq::add_velocity(p, held_span(), lane, use.delta); sync(t, n); return true;
@@ -508,11 +516,20 @@ bool Sequencer::job(Job job, const bindings::Use& use) {
         studio.say("NEW PATTERN " + std::to_string(to + 1));
         return true;
     }
-    case Job::DoubleLoop:
-        if (!melodee::double_pattern(p, studio.project().max_length())) { studio.say("128 BARS AT MOST"); return true; }
+    // Halve and double (Shift + Step 15, Loop held + Left / Right, the SEQ sheet's rows): Loop held for them is no fill.
+    case Job::DoubleLoop: fill(false); double_seq(); return true;
+    case Job::HalfLoop: fill(false); half_seq(); return true;
+    case Job::PatternSpeed: fill(false); half_speed(use.control == bindings::Control::Left); return true;
+    case Job::TransposePattern: case Job::TransposePatternOctave: { // Loop held + Plus / Minus: every note, a semitone (long: an octave)
+        fill(false);
+        int by = (job == Job::TransposePatternOctave ? 12 : 1) * (use.control == bindings::Control::Plus ? 1 : -1);
+        seq::transpose(p, {0, UINT32_MAX}, -1, by, kit());
         sync(t, n);
-        studio.say(std::to_string(seq::bars_of(p, bar_ticks())) + " BARS");
+        std::string text = "P" + std::to_string(n + 1) + (by > 0 ? " +" : " ") + std::to_string(by);
+        studio.name_step("TRANSPOSE " + text, int(t));
+        studio.say("TRANSPOSE " + text);
         return true;
+    }
     case Job::Quantize:
         seq::quantize(p, -1, workflow.quantize);
         sync(t, n);
@@ -707,6 +724,8 @@ void Sequencer::record(bool on) {
             studio.send(play);
         }
         rec = true;
+        // The take is one undo step, however many notes and turns it holds, until Rec stops it (Melodee's).
+        rec_held = studio.hold_step("REC", int(take_track));
         studio.send({Type::SongRecord, 0, 0, 0, 1}); // the engine writes repeats and arp notes as they play
         start_take();
         return;
@@ -715,6 +734,20 @@ void Sequencer::record(bool on) {
     rec = false;
     studio.send({Type::SongRecord, 0, 0, 0, 0});
     for (auto& h : held_notes) h.key = -1;
+    if (rec_held) { // the take, its free length closed too, as one step
+        rec_held = false;
+        if (studio.step_held()) studio.release_step();
+    }
+}
+
+void Sequencer::split_take() {
+    if (!rec || !rec_held || !studio.step_held()) return;
+    studio.release_step(); // the take so far, a step of its own: Undo takes it out
+    rec_held = studio.hold_step("REC", int(take_track)); // the rest of the take, the next
+}
+
+void Sequencer::hold_take() {
+    if (rec) rec_held = studio.hold_step("REC", int(take_track));
 }
 
 void Sequencer::start_take() {
@@ -916,11 +949,31 @@ void Sequencer::half_seq() {
     studio.say(std::to_string(seq::bars_of(p, bar_ticks())) + " BARS");
 }
 
-void Sequencer::half_speed(bool slower) {
+bool Sequencer::double_seq() {
     auto& p = pattern();
-    melodee::scale_pattern(p, slower);
+    if (!melodee::double_pattern(p, studio.project().max_length())) { studio.say("128 BARS AT MOST"); return false; }
+    p.free = false;
+    sync(studio.track(), number(studio.track()));
+    studio.say(std::to_string(seq::bars_of(p, bar_ticks())) + " BARS");
+    return true;
+}
+
+// Half Speed stretches the notes over twice the length, so none falls past
+// the end (core's scale_pattern keeps the length); Double Speed squeezes
+// them into the first half, then the pattern is that half.
+bool Sequencer::half_speed(bool slower) {
+    auto& p = pattern();
+    if (slower) {
+        if (!melodee::double_pattern(p, studio.project().max_length(), false)) { studio.say("128 BARS AT MOST"); return false; }
+        melodee::scale_pattern(p, true);
+    } else {
+        melodee::scale_pattern(p, false);
+        melodee::half_pattern(p);
+    }
+    p.free = false;
     sync(studio.track(), number(studio.track()));
     studio.say(slower ? "HALF SPEED" : "DOUBLE SPEED");
+    return true;
 }
 
 int Sequencer::vary(unsigned variation, double amount) {
@@ -1581,6 +1634,7 @@ void Sequencer::project_opened(const std::string& path) {
     lanes_again(); // the engine has its bank as saved, every lane on
     loop_sent.fill(-1);
     pages.fill(0);
+    rec_held = false; // the studio let every held step go with the project before
 }
 
 bool Sequencer::setting_line(const std::string& line) {

@@ -1100,6 +1100,20 @@ void test_song_screens() {
     with(app, Button::Shift, [&] { press(app, Button::MainPush); });
     CHECK(has(status(), "song_markers=1"));
     snap(app, "song-marker");
+    // Shift + turn: the marker's name either way, round the list; off a marker, nothing.
+    auto marker_name = [&] {
+        std::lock_guard<std::mutex> guard(rig.studio().lock);
+        const auto& song = rig.desk().song();
+        int at = song.marker_at(rig.desk().cursor);
+        return at < 0 ? std::string() : std::string(song.markers[size_t(at)].name);
+    };
+    CHECK(marker_name() == "INTRO");
+    with(app, Button::Shift, [&] { turn_wheel(app, 1); });
+    CHECK(marker_name() == "VERSE" && has(status(), "job=SongMarkerName"));
+    with(app, Button::Shift, [&] { turn_wheel(app, -2); });
+    CHECK(marker_name() == "OUTRO" && has(status(), "song_markers=1"));
+    with(app, Button::Shift, [&] { turn_wheel(app, 1); });
+    CHECK(marker_name() == "INTRO");
     // Knob 2: the clip's length; knob 1 its pattern.
     turn_knob(app, 1, 2);
     {
@@ -1134,6 +1148,9 @@ void test_song_screens() {
     // Shift + Left: back to the marker; Left / Right a page of eight.
     with(app, Button::Shift, [&] { press(app, Button::Left); });
     CHECK(has(status(), "song_cursor=3"));
+    // Delete held + push: the marker under the cursor gone; the clip stays.
+    with(app, Button::Delete, [&] { press(app, Button::MainPush); });
+    CHECK(has(status(), "song_markers=0") && has(status(), "song_clips=1") && has(status(), "job=SongMarkerRemove"));
     press(app, Button::Right);
     CHECK(has(status(), "song_cursor=11"));
     // Plus and Minus: the bank of four lanes, as Session's rows (Minus the four below), each lit where it moves.
@@ -1152,6 +1169,15 @@ void test_song_screens() {
     press(app, Button::Up);
     CHECK(has(status(), "track=1 "));
     press(app, Button::Up); // nothing above: it stays
+    CHECK(has(status(), "track=1 ") && has(status(), "page=song "));
+    // A track button held + a step: that track picked, Song staying (its lane).
+    hold(app, Button::Row1, true);
+    tap_step(app, 1);
+    hold(app, Button::Row1, false);
+    CHECK(has(status(), "track=2 ") && has(status(), "page=song "));
+    hold(app, Button::Row1, true);
+    tap_step(app, 0);
+    hold(app, Button::Row1, false);
     CHECK(has(status(), "track=1 ") && has(status(), "page=song "));
     // The wheel's push on a clip: its jobs; the seventh unmutes it.
     turn_wheel(app, -8);
@@ -1203,6 +1229,11 @@ void test_song_screens() {
     press(app, Button::Sample);
     hold(app, Button::Row2, false);
     CHECK(has(status(), "page=print") && has(status(), "print_sheet=2") && has(status(), "track=2 "));
+    // Left / Right the patterns' bank, as Plus / Minus.
+    press(app, Button::Right);
+    CHECK(has(status(), "print_bank=2"));
+    press(app, Button::Left);
+    CHECK(has(status(), "print_bank=1"));
     snap(app, "print");
     press(app, Button::MainPush); // FREEZE
     snap(app, "printing");

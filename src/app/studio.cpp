@@ -834,25 +834,36 @@ bool Studio::delete_pad_notes(unsigned t, unsigned at) {
 
 Studio::Cleared Studio::clear_pad(unsigned t, unsigned at) {
     t %= melodee::track_count;
-    auto& track = song->tracks[t];
+    const auto& track = song->tracks[t];
     if (track.engine != EngineKind::Sampler || at >= melodee::sampler_pads) return Cleared::Nothing;
     if (delete_pad_notes(t, at)) return Cleared::Notes;
-    if (track.pads[at].used()) {
-        track.pads[at] = melodee::PadSound {};
-        track.pad_fx.at[at] = melodee::Chain {{}, melodee::pad_slots};
-        track.set_pad_muted(at, false);
-        melodee::clear_trims(track.zone_trims, at);
-        apply_track(t);
-        changed();
-        return Cleared::Emptied;
-    }
-    if (!melodee::gap_closes(track, at)) return Cleared::Nothing;
+    return empty_pad(t, at) ? Cleared::Emptied : Cleared::Nothing;
+}
+
+bool Studio::empty_pad(unsigned t, unsigned at) {
+    t %= melodee::track_count;
+    auto& track = song->tracks[t];
+    if (track.engine != EngineKind::Sampler || at >= melodee::sampler_pads || !track.pads[at].used()) return false;
+    track.pads[at] = melodee::PadSound {};
+    track.pad_fx.at[at] = melodee::Chain {{}, melodee::pad_slots};
+    track.set_pad_muted(at, false);
+    melodee::clear_trims(track.zone_trims, at);
+    apply_track(t);
+    changed();
+    return true;
+}
+
+bool Studio::close_pad_gap(unsigned t, unsigned at) {
+    t %= melodee::track_count;
+    auto& track = song->tracks[t];
+    if (track.engine != EngineKind::Sampler || at >= melodee::sampler_pads || track.pads[at].used()) return false;
+    if (!melodee::gap_closes(track, at)) return false;
     melodee::close_pad_gap(track, bank->at[t], at);
     melodee::close_pad_gap_names(*song, t, at);
     apply_track(t);
     if (t == selected) refresh_pads();
     changed();
-    return Cleared::GapClosed;
+    return true;
 }
 
 std::array<bool, melodee::sampler_pads> Studio::sounding() const {
@@ -1423,6 +1434,13 @@ void Studio::release_step() {
 
 void Studio::land_step(std::function<void()> work) {
     if (!work) return;
+    if (holding_step && sequencer().take_held()) { // a Seq Record take: it splits round what lands, as round an Undo
+        release_step(); // the take so far, a step of its own
+        work();
+        close_step();
+        sequencer().hold_take(); // the rest of the take, the next
+        return;
+    }
     if (holding_step) { steps_waiting.push_back(std::move(work)); return; } // after it (service())
     close_step(); // what came before is a step of its own
     work();
@@ -1447,6 +1465,7 @@ bool Studio::close_step(const std::string& fallback, bool keep) {
 }
 
 bool Studio::undo() {
+    sequencer().split_take(); // a take recording: what it has so far is the step undone
     close_step();
     auto now = live();
     const bool looper_on = song->looper.on;

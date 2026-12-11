@@ -109,7 +109,7 @@ public:
     void enter() override {
         const auto& track = studio.current();
         style = track.arp ? 2u + std::min<unsigned>(track.arp_mode, 4u) : 1u; // the arp's mode, else Repeat
-        rate = track.repeat_rate % melodee::arp_rates;
+        rate = (track.arp ? track.arp_rate : track.repeat_rate) % melodee::arp_rates; // one rate: the ARP page's too
         pressure = studio.extras().repeat_pressure[studio.track() % melodee::track_count] != 0; // the track's, kept with the project
         row = 1;
         if (!track.repeat && !track.arp) apply(true); // Shift + Step 11 turns it on (11.6)

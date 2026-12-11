@@ -26,6 +26,7 @@
 #include <iostream>
 #include <set>
 #include <string>
+#include <thread>
 
 using namespace move;
 using melodee::EffectKind;
@@ -383,9 +384,10 @@ std::string page_of(Rig& rig) {
 void test_screens(Rig& rig) {
     auto& studio = rig.studio();
     studio.select(0);
-    // Shift + Step 4: the Mixer; again Knob FX, Pad FX, Flex Beat, the Mixer.
+    // Shift + Step 4: the Mixer; again Knob FX, Pad FX, Flex Beat, then out of the Mixer (the round ends outside).
     shift_step(rig, 3);
     CHECK(page_of(rig) == "mixer");
+    press(rig, Button::Right);
     shift_step(rig, 3);
     CHECK(page_of(rig) == "knob-fx");
     shift_step(rig, 3);
@@ -393,7 +395,10 @@ void test_screens(Rig& rig) {
     shift_step(rig, 3);
     CHECK(page_of(rig) == "flex");
     shift_step(rig, 3);
+    CHECK(page_of(rig) != "mixer" && page_of(rig) != "flex" && studio.mode().empty());
+    shift_step(rig, 3);
     CHECK(page_of(rig) == "mixer");
+    press(rig, Button::Left);
     // The Mixer: knob 1 is track 1's level, the wheel the page, Left / Right the half.
     int level = studio.project().tracks[0].mix.level;
     turn(rig, knob_first_cc, -5);
@@ -434,11 +439,33 @@ void test_screens(Rig& rig) {
     button(rig, Button::Mute, false);
     button(rig, Button::Shift, false);
     CHECK(studio.project().tracks[3].mix.solo);
-    // Shift + Mute alone: every mute and solo let go.
+    // Shift + Mute alone: with a solo on, only the solos go (SOLOS OFF); again, every mute (UNMUTED).
+    button(rig, Button::Shift, true);
+    press(rig, Button::Mute);
+    button(rig, Button::Shift, false);
+    CHECK(studio.project().tracks[2].mix.mute && !studio.project().tracks[3].mix.solo && has(rig.melodee.status(), "job=UnmuteAll"));
     button(rig, Button::Shift, true);
     press(rig, Button::Mute);
     button(rig, Button::Shift, false);
     CHECK(!studio.project().tracks[2].mix.mute && !studio.project().tracks[3].mix.solo);
+    // Copy held + a step, then another: that track copied (as on the sixteen tracks); Delete held + a step asks, the
+    // step again deletes it, the Mixer staying under the question.
+    {
+        unsigned empty = 15;
+        while (empty > 0 && studio.kind(empty) != app::TrackKind::Empty) --empty;
+        CHECK(empty > 0 && studio.kind(0) != app::TrackKind::Empty);
+        button(rig, Button::Copy, true);
+        tap_step(rig, 0);
+        tap_step(rig, empty);
+        button(rig, Button::Copy, false);
+        CHECK(studio.kind(empty) == studio.kind(0) && page_of(rig) == "mixer" && has(rig.melodee.status(), "job=CopyTrack"));
+        button(rig, Button::Delete, true);
+        tap_step(rig, empty);
+        CHECK(page_of(rig) == "delete-track");
+        tap_step(rig, empty);
+        button(rig, Button::Delete, false);
+        CHECK(studio.kind(empty) == app::TrackKind::Empty && page_of(rig) == "mixer");
+    }
     // The push on a send page: that bus's chain, its return on knob 1.
     CHECK(has(rig.melodee.status(), "mixer_page=3"));
     press(rig, Button::MainPush);
@@ -500,6 +527,20 @@ void test_screens(Rig& rig) {
     press(rig, Button::MainPush);
     button(rig, Button::Copy, false);
     CHECK(mixing::used(studio, 6) == 2 && mixing::slot(studio, 6, 1).kind == uint8_t(EffectKind::Echo));
+    // Shift + turn moves Melodee's effect along the chain as it does Schwung's, the focus with it.
+    turn(rig, knob_first_cc, 5); // the pasted one told apart
+    CHECK(mixing::slot(studio, 6, 1).params[0] == time + 8);
+    auto shift_wheel = [&](int way) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(350)); // two Shifts within 0.3 s lock it
+        button(rig, Button::Shift, true);
+        wheel(rig, way);
+        button(rig, Button::Shift, false);
+    };
+    shift_wheel(-1);
+    CHECK(mixing::slot(studio, 6, 0).params[0] == time + 8 && mixing::slot(studio, 6, 1).params[0] == time + 3);
+    shift_wheel(1); // back, the focus still on it
+    CHECK(mixing::slot(studio, 6, 1).params[0] == time + 8 && mixing::slot(studio, 6, 0).params[0] == time + 3);
+    std::this_thread::sleep_for(std::chrono::milliseconds(350));
     button(rig, Button::Delete, true);
     press(rig, Button::MainPush); // on the pasted one
     button(rig, Button::Delete, false);

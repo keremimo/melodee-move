@@ -238,6 +238,33 @@ bool SongDesk::marker(unsigned bar) {
     return true;
 }
 
+bool SongDesk::name_marker(unsigned bar, int way) {
+    auto& s = song();
+    const int at = s.marker_at(bar);
+    if (at < 0 || !way) return false;
+    auto& m = s.markers[size_t(at)];
+    const int count = int(melodee::Song::marker_name_count);
+    int name = -1;
+    for (int n = 0; n < count && name < 0; ++n) if (std::string(m.name) == melodee::Song::marker_names[n]) name = n;
+    // A name a detent, round the list either way; a name not on it starts from the first (or the last, turned back).
+    name = name < 0 ? (way > 0 ? 0 : count - 1) : ((name + way) % count + count) % count;
+    std::fill(std::begin(m.name), std::end(m.name), '\0');
+    const char* text = melodee::Song::marker_names[name];
+    for (unsigned k = 0; k + 1 < sizeof(m.name) && text[k]; ++k) m.name[k] = text[k];
+    studio.changed();
+    return true;
+}
+
+bool SongDesk::remove_marker(unsigned bar) {
+    auto& s = song();
+    const int at = s.marker_at(bar);
+    if (at < 0) return false;
+    for (unsigned m = unsigned(at) + 1; m < s.marker_count; ++m) s.markers[m - 1] = s.markers[m];
+    --s.marker_count;
+    studio.changed();
+    return true;
+}
+
 int SongDesk::marker_jump(unsigned from, int way) const {
     const auto& s = song();
     int best = -1;

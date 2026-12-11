@@ -133,6 +133,9 @@ public:
     bool counting_in() const;
     void record(bool on);
     void press_record() { record(!rec); } // Rec's press: record, or stop (a count-in too)
+    void split_take(); // Undo while recording: the take so far closed as a step (undone), the rest the next
+    bool take_held() const { return rec && rec_held; } // the studio's held step is this take's
+    void hold_take(); // after a landing split the take: the rest of it held as the next step
     // Note Repeat (11.6): the selected track's, its style (0 Repeat, 1-5
     // the arp Up, Down, Up-down, Random, Order) and rate (engine/arp.h).
     void set_repeat(unsigned track, bool on, unsigned style, unsigned rate); // style 0 Repeat, 1-5 the arp's modes
@@ -161,7 +164,8 @@ public:
 
     // Melodee's SEQ pages (screens/seq_pages.cpp): what their knobs and pushes do.
     void half_seq();
-    void half_speed(bool slower); // Half Speed (slower) or Double Speed: the notes twice as far apart, or half
+    bool double_seq();            // false: past 128 bars, nothing done
+    bool half_speed(bool slower); // Half Speed (slower): twice the length, the notes twice as far apart; Double Speed: half of both. false: past 128 bars
     int vary(unsigned variation, double amount); // into the next empty pattern, launched; -1 none made
     void set_division(int delta);   // the pattern's Q (Workflow's Step Grid)
     void set_signature(int delta);  // the project's time signature (Workflow's)
@@ -234,6 +238,7 @@ private:
     Clock::time_point knob_until {};
     // Seq Record.
     bool rec = false; // a take: its count-in too (counting_in())
+    bool rec_held = false; // the take's undo step held open (Studio::hold_step()), let go as it stops
     bool take_free = false;                // the take grows a free pattern
     int take_at = 0;                       // where its playhead was last seen (Stop takes the place away first)
     unsigned take_track = 0, take_number = 0;

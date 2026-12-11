@@ -8,6 +8,8 @@
 //   Step double press    a one-bar loop
 //   Step held + wheel, Volume knob, Plus / Minus, Left / Right
 //                        the bar's notes: length, velocity, transpose, nudge
+//                        (long Plus / Minus an octave, long Left / Right a
+//                        step, Shift + Left / Right fine)
 //   Step held + Pad      the pad's note on every step of the bar
 //   Copy + Step, then a Step   the bar copied there
 //   Delete + Step        the bar's notes cleared
@@ -62,18 +64,20 @@ public:
         case Job::BarVelocity:
             if (held >= 0) { seq::add_velocity(p, held_span(), lane, use.delta); seq.sync(t, n); said_bar(use.delta > 0 ? "LOUDER" : "SOFTER"); }
             return true;
-        case Job::TransposeBar:
+        case Job::TransposeBar: // a semitone; long, an octave (as a step held)
             if (held >= 0) {
-                bool up = use.control == bindings::Control::Plus;
-                seq::transpose(p, held_span(), lane, up ? 1 : -1, seq.kit());
+                bool up = use.control == bindings::Control::Plus, octave = use.gesture == bindings::Gesture::Hold;
+                seq::transpose(p, held_span(), lane, (up ? 1 : -1) * (octave ? 12 : 1), seq.kit());
                 seq.sync(t, n);
-                said_bar(up ? "UP" : "DOWN");
+                said_bar(octave ? (up ? "OCTAVE UP" : "OCTAVE DOWN") : up ? "UP" : "DOWN");
             }
             return true;
-        case Job::NudgeBar:
+        case Job::NudgeBar: // a tenth of a step; long, a whole step; Shift, a 96th of a quarter (as a step held)
             if (held >= 0) {
                 bool later = use.control == bindings::Control::Right;
-                seq::nudge(p, held_span(), lane, (later ? 1 : -1) * std::max(1, int(p.q()) / 10));
+                int by = use.gesture == bindings::Gesture::Hold ? int(p.q())
+                         : (use.held & bindings::held::shift) ? int(melodee::ticks_per_quarter / 96) : std::max(1, int(p.q()) / 10);
+                seq::nudge(p, held_span(), lane, (later ? 1 : -1) * by);
                 seq.sync(t, n);
                 said_bar(later ? "LATER" : "EARLIER");
             }

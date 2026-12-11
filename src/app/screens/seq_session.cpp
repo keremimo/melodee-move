@@ -11,8 +11,12 @@
 //                        again, while playing: the track off from the next
 //                        bar, kept so
 //   Pad held + pads of its row   a chain: each plays once, round again (Melodee's CHAN)
+//   Pad held + a pad of another row   that pad launched too (the Move's slide down a scene)
 //   Copy + Pad, then a Pad       the pattern copied there (asks before replacing)
 //   Delete + Pad         the pattern cleared at once (17.1.4)
+//   Copy, Delete         the selected pattern duplicated into the next empty one, or cleared
+//   Shift + Copy         the selected column (each track's pattern of it, its sequence) into the next empty column
+//   Shift + Delete       the selected column cleared: each track's pattern of it, its sequence
 //   Plus / Minus         the bank of four tracks; Left / Right eight patterns
 //   Wheel                the playhead by the pattern's Q; stopped, Play continues there
 //   Wheel push           the selected pattern's column as a sequence: its sheet (tempo on knob 1, name on
@@ -77,7 +81,9 @@ public:
             return true;
         }
         case Job::ChainPattern: // a pad held, then more of its row: a chain, in one hold
-            if (chain_row != row || chain.empty()) return true;
+            // A pad of another row: launched as a pad alone is (the Move's slide down a column plays the scene).
+            if (chain_row != row) return this->job(Job::LaunchPattern, use);
+            if (chain.empty()) return true;
             off_pending = false;
             if (chain.size() < melodee::max_chain) chain.push_back(uint8_t(n));
             studio.say(chain_text());
@@ -97,6 +103,36 @@ public:
             seq.clear_pattern(t, n);
             studio.say("PATTERN " + std::to_string(n + 1) + " DELETED");
             return true;
+        case Job::DuplicatePattern: { // Copy: the selected pattern into the track's next empty one, launched and kept
+            const unsigned track = studio.track(), from = seq.number(track);
+            if (!studio.project().tracks[track].used()) { studio.say("EMPTY TRACK"); return true; }
+            const int to = seq.next_empty(track, from);
+            if (to < 0) { studio.say("NO EMPTY PATTERN"); return true; }
+            seq.copy_pattern(track, from, track, unsigned(to));
+            seq.pick(track, unsigned(to));
+            first = unsigned(to) / 8 * 8;
+            studio.say("PATTERN " + std::to_string(to + 1));
+            return true;
+        }
+        case Job::CopyScene: { // Shift + Copy: the selected column into the next empty one
+            const unsigned from = seq.number(studio.track());
+            const int to = empty_column(from);
+            if (to < 0) { studio.say("NO EMPTY COLUMN"); return true; }
+            copy_column(from, unsigned(to));
+            first = unsigned(to) / 8 * 8;
+            studio.name_step("COPY COLUMN " + std::to_string(from + 1));
+            studio.say("COLUMN " + std::to_string(from + 1) + " TO " + std::to_string(to + 1));
+            return true;
+        }
+        case Job::ClearScene: { // Shift + Delete: the selected column cleared, its sequence too
+            const unsigned n_selected = seq.number(studio.track());
+            for (unsigned k = 0; k < melodee::track_count; ++k)
+                if (studio.project().tracks[k].used() && !melodee::blank_pattern(seq.pattern(k, n_selected))) seq.clear_pattern(k, n_selected);
+            seq.clear_scene(n_selected);
+            studio.name_step("CLEAR COLUMN " + std::to_string(n_selected + 1));
+            studio.say("COLUMN " + std::to_string(n_selected + 1) + " CLEARED");
+            return true;
+        }
         case Job::TrackBank: {
             int bank = int(ui::bank_of(studio.track())) + (use.control == bindings::Control::Plus ? -1 : 1);
             if (bank < 0 || bank >= int(melodee::track_count / ui::tracks_a_bank)) return true;
@@ -236,6 +272,43 @@ private:
         std::string text;
         for (auto n : chain) text += (text.empty() ? "" : ">") + std::to_string(n + 1);
         return text;
+    }
+    // A column nothing uses: after `from` (round), every used track's pattern there blank and played by no track,
+    // chain or song clip, kept by no sequence, and its own sequence plain and keeping nothing. -1: none.
+    int empty_column(unsigned from) const {
+        const auto& project = studio.project();
+        auto& seq = studio.sequencer();
+        for (unsigned k = 1; k < melodee::pattern_count; ++k) {
+            const unsigned n = (from + k) % melodee::pattern_count;
+            bool free = project.scenes[n].plain() && !melodee::scene_kept(project, n);
+            for (unsigned t = 0; t < melodee::track_count && free; ++t) {
+                const auto& track = project.tracks[t];
+                if (!track.used()) continue;
+                free = melodee::blank_pattern(seq.pattern(t, n)) && track.pattern % melodee::pattern_count != n;
+                for (unsigned s = 0; s < melodee::pattern_count && free; ++s) free = track.in_scene[s] != n + 1;
+                for (unsigned c = 0; c < track.chain_count && c < melodee::max_chain && free; ++c) free = track.chain[c] % melodee::pattern_count != n;
+            }
+            for (unsigned c = 0; c < project.song.count && free; ++c) free = project.song.clips[c].pattern != n;
+            if (free) return int(n);
+        }
+        return -1;
+    }
+    // Column `from` into column `to`: each used track's pattern `from` copied to `to`, and the sequence: its name,
+    // tempo and colour, and for each track what it keeps (pattern `from` kept as the copy, off as off, another
+    // pattern shared) and its mute.
+    void copy_column(unsigned from, unsigned to) {
+        auto& project = studio.project();
+        auto& seq = studio.sequencer();
+        project.scenes[to] = project.scenes[from];
+        for (unsigned t = 0; t < melodee::track_count; ++t) {
+            auto& track = project.tracks[t];
+            if (!track.used()) continue;
+            if (!melodee::blank_pattern(seq.pattern(t, from))) seq.copy_pattern(t, from, t, to);
+            const uint8_t kept = track.in_scene[from];
+            track.in_scene[to] = kept == from + 1 ? uint8_t(to + 1) : kept;
+            melodee::set_scene_muted(track, to, melodee::scene_muted(track, from));
+        }
+        studio.changed();
     }
 };
 

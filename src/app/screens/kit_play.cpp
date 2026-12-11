@@ -10,15 +10,17 @@
 // and Minus moving them 16 pads; Shift + Step 8 turns the right 16 into the
 // last pad's 16 Pitches, Plus and Minus then their octave. Copy held, a pad
 // then another copies the first onto the second (asking when it holds a
-// sample); Delete held, a pad loses its notes, its sound, or its gap; Mute
-// held, a pad mutes. A pad held + the Volume knob its level. Past the pad,
+// sample), Plus and Minus moving the banks between; Delete held, a pad
+// loses its notes, then its sound; Shift + Delete held, an empty pad's gap
+// closes; Mute held, a pad mutes. On the pad in focus, Mute held + push mutes
+// it and Delete held + push empties its sound. A pad held + the Volume knob
+// its level. Past the pad,
 // the wheel walks the kit's effects (device_fx.h).
 #include "app/pad_layout.h"
 #include "app/screens/common.h"
 #include "app/screens/device_fx.h"
 #include "app/screens/edit_preview.h"
 #include "app/screens/kit_common.h"
-#include "melodee/shell/pad_gap.h"
 
 namespace app::screens {
 namespace {
@@ -106,6 +108,17 @@ public:
             return true;
         case Job::CopyPad: copy(use); return true;
         case Job::ClearPad: clear(use); return true;
+        case Job::ClosePadGap: close_gap(use); return true;
+        case Job::BypassEffect: // Mute held + push on the pad in focus: as Mute held + the pad
+            if (focus != 1) return false;
+            mixing::toggle_pad_mute(studio, studio.track(), studio.pad());
+            studio.say(pad_label(studio.pad()) + (studio.current().pad_muted(studio.pad()) ? " MUTED" : " ON"));
+            studio.not_a_step(); // a mute, as Mute held + pad
+            return true;
+        case Job::RemoveEffect: // Delete held + push on the pad in focus: its sound goes, its notes stay
+            if (focus != 1) return false;
+            studio.say(pad_label(studio.pad()) + (studio.empty_pad(studio.track(), studio.pad()) ? " EMPTIED" : " EMPTY"));
+            return true;
         default: return false;
         }
     }
@@ -123,7 +136,6 @@ public:
         lights.button(Button::Down, (pitches ? octave > melodee::kit_lowest_octave : first > 0) ? white_dim : 0);
         lights.button(Button::Copy, copy_down ? white_bright : white_dim);
         lights.button(Button::Delete, white_dim);
-        // Left / Right (bars), Loop (Loop Mode) and Note/Session (Patterns) wait for wave 2.
         for (auto button : {Button::Left, Button::Right, Button::Loop, Button::Menu, Button::Back}) lights.button(button, 0);
     }
 
@@ -289,11 +301,14 @@ private:
         switch (studio.clear_pad(studio.track(), unsigned(kit))) {
         case Studio::Cleared::Notes: studio.say(label + " NOTES GONE"); break;
         case Studio::Cleared::Emptied: studio.say(label + " EMPTIED"); break;
-        case Studio::Cleared::GapClosed:
-            studio.say(pad_label(unsigned(kit) + 1) + "-" + pad_label(melodee::gap_end(unsigned(kit)) - 1) + " DOWN ONE");
-            break;
-        case Studio::Cleared::Nothing: studio.say(label + " EMPTY"); break;
+        case Studio::Cleared::Nothing: studio.say("PAD EMPTY"); break; // the gap closes with Shift held
         }
+    }
+    void close_gap(const bindings::Use& use) {
+        int kit = studio.kit_pad_at(unsigned(use.index));
+        if (kit < 0) return;
+        if (studio.current().pads[unsigned(kit)].used()) { studio.say("PAD NOT EMPTY"); return; }
+        studio.say(studio.close_pad_gap(studio.track(), unsigned(kit)) ? "GAP CLOSED" : "NO GAP");
     }
 
 public:

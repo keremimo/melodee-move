@@ -5,11 +5,13 @@
 // its pad, folders grey, the one picked pulsing. A pad picks; Back or a track
 // button opens it (an empty pad: a new project there), as the Move enters
 // Note Mode with the Set picked; Play opens it and plays it (the Move's
-// preview). The wheel's push or Shift + a pad opens the picked one's options
-// (Melodee's project sheet), a folder's push goes in and Back comes out.
-// Copy + a pad, then a pad copies a project (asking before it replaces one);
-// Delete + a pad asks, the pad again deletes; Delete alone asks for the one
-// picked. Plus and Minus page through the folder, 32 pads a page.
+// preview). Back is a tap here: held, it goes to Play opening nothing. The
+// wheel's push or Shift + a pad opens the picked one's options (Melodee's
+// project sheet), a folder's push goes in and Back comes out. Copy held: a
+// pad picks the project, the next pad copies it there (asking before it
+// replaces one); Copy let go first copies nothing. Delete + a pad asks, the
+// pad again deletes; Delete alone asks for the one picked. Plus and Minus
+// page through the folder, 32 pads a page; Shift + Step 1 again closes it.
 //
 // The files are the service thread's (Studio::ask_projects()); the folder as
 // it read it last is Studio::listing.
@@ -53,6 +55,10 @@ public:
         asked_open.clear();
     }
     bindings::Screen screen_kind() const override { return bindings::Screen::Overview; }
+    // Copy let go: a copy not yet put down is called off, as Session's.
+    void input(const move::Input& in) override {
+        if (in.kind == move::Input::Kind::Button && move::Button(in.index) == move::Button::Copy && !in.pressed) copy_from.clear();
+    }
 
     bool job(bindings::Job job, const bindings::Use& use) override {
         using bindings::Job;
@@ -60,7 +66,6 @@ public:
         unsigned pad_slot = page * projects::pads_a_page + slot_for(unsigned(std::max(0, use.index)));
         switch (job) {
         case Job::SelectProject:
-            if (!copy_from.empty()) { paste(pad_slot); return true; }
             picked = int(pad_slot);
             return true;
         case Job::ProjectOptions:
@@ -81,6 +86,7 @@ public:
             if (picked >= 0 && unsigned(picked) / projects::pads_a_page != page) picked = -1; // Back, Play, a track button: only what is shown
             return true;
         case Job::CopyProject: {
+            if (!copy_from.empty()) { paste(pad_slot); return true; } // Copy still held: the next pad takes it
             const Entry* item = studio.listing.at(pad_slot);
             if (!item || item->kind == Entry::Kind::Folder) return true;
             copy_from = item->path;
@@ -125,7 +131,8 @@ public:
             }
             leave(-1);
             return true;
-        case Job::BackToPlay: studio.home(); return true;
+        case Job::BackToPlay: studio.home(); return true; // Back held: Play, nothing opened
+        case Job::Projects: studio.close(); return true; // Shift + Step 1 again: back, as Song's Shift + Step 13
         case Job::PlayPad: case Job::PlayNote: return true; // the pads are the projects here
         default: return false;
         }
@@ -234,7 +241,7 @@ private:
     mutable unsigned page = 0;
     mutable int picked = -1;   // page * 32 + pad of the one picked; -1 none yet
     mutable unsigned seen = 0; // the listing last looked at
-    std::string copy_from;     // Copy + a pad: the project to copy, until a pad takes it
+    std::string copy_from;     // Copy held + a pad: the project to copy, until the next pad takes it or Copy is let go
     std::string asked_open;    // AUTOSAVE off with changes: the project (or a new one, "+") whose opening was asked about once
 
     // Opening another project leaves the open one's changes behind with AUTOSAVE off: asked once

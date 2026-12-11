@@ -98,18 +98,15 @@ bool DeviceFx::job(const Item& item, Job job, const bindings::Use& use) {
         else if (which == 6 && melodee::fx_keyable(slot.kind)) mixing::turn_key(studio, item.chain, item.slot, use.delta);
         return true;
     }
-    case Job::Page: // Shift + the wheel on a Schwung effect: moved along the chain, as Schwung's Shift + jog
-        if (fx && !item.plus) {
-            int way = use.delta > 0 ? 1 : -1;
+    case Job::Page: // Shift + the wheel on an effect, Schwung's or Melodee's: moved along the chain, as Schwung's Shift + jog
+        if (!item.plus) {
+            int way = use.delta > 0 ? 1 : -1, to = int(item.slot) + way;
+            bool moves = to >= 0 && unsigned(to) < mixing::used(studio, item.chain);
             studio.close_step(); // what came before is a step of its own; the move one too (Page is otherwise no step)
             mixing::move_effect(studio, item.chain, item.slot, way);
             studio.name_step("MOVE FX");
             studio.close_step();
-            int to = int(item.slot) + way;
-            if (to >= 0 && unsigned(to) < mixing::slots(studio, item.chain)) {
-                const auto& there = mixing::slot(studio, item.chain, unsigned(to));
-                if (there.kind == uint8_t(EffectKind::Plugin) && uint8_t(there.params[0]) == fx->entry) moved += way; // the selection follows it
-            }
+            if (moves) moved += way; // the selection follows it
         }
         return true;
     case Job::OpenBrowser:
