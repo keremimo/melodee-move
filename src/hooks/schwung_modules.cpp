@@ -44,7 +44,7 @@
 #include "move/memory.h"
 #include <juce_audio_processors_headless/juce_audio_processors_headless.h>
 #include <juce_graphics/juce_graphics.h>
-#include <melodee_screen.h>
+#include <sample_screen.h>
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -360,7 +360,7 @@ public:
     }
     // A frame: Schwung's ticks since the last, then its screen, all of it. Shown anew (another page was in view
     // since), Schwung's pages start over, as its host makes a new controller on every entry.
-    bool screenDraw(const melodee_screen_frame& frame, bool& changed) override {
+    bool screenDraw(const sample_screen_frame& frame, bool& changed) override {
         std::unique_lock<std::mutex> held(busy, std::try_to_lock);
         if (!held.owns_lock()) return false;
         shift.store(frame.shift != 0, std::memory_order_relaxed);
@@ -387,7 +387,7 @@ public:
         ++frames_drawn;
         return true;
     }
-    bool screenInput(const melodee_screen_input& input, bool& used) override {
+    bool screenInput(const sample_screen_input& input, bool& used) override {
         melodee::ScreenInput in;
         in.key = melodee::ScreenKey(std::min<uint32_t>(input.kind, uint32_t(melodee::ScreenKey::Erase)));
         in.value = input.value;

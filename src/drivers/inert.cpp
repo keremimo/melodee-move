@@ -8,10 +8,13 @@
 #include "drivers/card_share.h"
 #include "drivers/clock_io.h"
 #include "drivers/file_share.h"
+#include "drivers/kernel_module.h"
+#include "drivers/mirror_stream.h"
 #include "drivers/screen_mirror.h"
 #include "drivers/sd_update.h"
 #include "drivers/usb_audio.h"
 #include "drivers/usb_gadget.h"
+#include "drivers/usb_network.h"
 #include <cctype>
 #include <cstring>
 
@@ -31,10 +34,21 @@ GadgetChange widen_uac2_playback(unsigned, const std::string&, const std::string
 GadgetChange set_uac2_rate(unsigned, const std::string&, const std::string&) { return {}; }
 std::string describe(const GadgetChange&) { return "no USB gadget"; }
 bool gadget_mirror_live(const std::string&) { return false; }
+// The gadget's network over USB-C, and sound cards on the USB host port: none on the Move.
+std::string keep_usb_network(std::string&) { return {}; }
+std::vector<UsbHostCard> list_usb_host_cards() { return {}; }
+// modprobe for the USB host's in-tree modules: nothing is loaded into the Move's kernel.
+bool kernel_module::probe(const std::vector<std::string>&, std::string* error) {
+    if (error) *error = "no kernel modules on the Move";
+    return false;
+}
 
 // --- The screen as a webcam ----------------------------------------------------
 
 struct ScreenMirror::Worker {};
+// The network stream (sample-base's for a kernel without the webcam's module): never made here.
+struct MirrorStream::Worker {};
+MirrorStream::~MirrorStream() = default;
 const char* mirror_state_name(MirrorState state) {
     switch (state) {
     case MirrorState::Off: return "off";

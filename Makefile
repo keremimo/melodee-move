@@ -33,7 +33,7 @@ DEFINES := -DJUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1 -DJUCE_STANDALONE_APPLICATIO
     -DJUCE_WEB_BROWSER=0 -DNDEBUG -DJUCE_PLUGINHOST_VST3=1 -DJUCE_PLUGINHOST_LV2=1
 # The Move's copies of sample-base's driver headers (src/drivers/include) are found first.
 CPPFLAGS := -Isrc/drivers/include -Isrc -I$(MS)/src -I$(MS)/base/src -I$(JUCE) $(shell pkg-config --cflags $(PACKAGES)) \
-    $(CORE_CPPFLAGS) -I$(HOSTING)/format_types/VST3_SDK -Ibuild/deps/clap/include -I$(MS)/sdk/melodee-screen -isystem build/deps/quickjs $(DEFINES)
+    $(CORE_CPPFLAGS) -I$(HOSTING)/format_types/VST3_SDK -Ibuild/deps/clap/include -I$(MS)/sdk/sample-plugin-sdk/include -I$(MS)/sdk/sample-plugin-sdk/host/include -isystem build/deps/quickjs $(DEFINES)
 CXXFLAGS := -std=c++17 -O2 $(ARCH) -pthread -MMD -MP
 CFLAGS := -O2 $(ARCH) -MMD -MP
 # melodee-sample's and the other repositories' files as they are; this repository's own (src/, tests/) warning-free.
@@ -51,7 +51,8 @@ JUCE_C := $(JUCE)/juce_core/juce_core_zlib.c $(filter-out %avx2.c %sse41.c,$(wil
     $(JUCE)/juce_audio_formats/juce_audio_formats_flac_1.c $(JUCE)/juce_audio_formats/juce_audio_formats_flac_2.c \
     $(JUCE)/juce_audio_formats/juce_audio_formats_ogg.c
 BASE_CPP := $(foreach l,surface dsp runtime,$(wildcard $(MS)/base/src/$(l)/*.cpp $(MS)/base/src/$(l)/*/*.cpp))
-APP_CPP := $(wildcard $(MS)/src/*.cpp $(MS)/src/*/*.cpp $(MS)/src/*/*/*.cpp)
+APP_CPP := $(wildcard $(MS)/src/*.cpp $(MS)/src/*/*.cpp $(MS)/src/*/*/*.cpp) \
+    $(wildcard $(MS)/sdk/sample-plugin-sdk/host/src/*.cpp)
 # sample-base's drivers that are plain Linux and need nothing of the MPC, compiled as they are (the power key is the
 # Move's own: src/drivers/power_button.cpp).
 BASE_DRIVERS := $(addprefix $(MS)/base/src/drivers/,platform.cpp codec_power.cpp)
